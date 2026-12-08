@@ -26,8 +26,9 @@ npm install
 npm run demo
 ```
 
-If you are reviewing this for an interview, `docs/interview-notes.md` is the
-short version: design decisions, numbers, and the mistakes that changed the code.
+If you are reviewing this for an interview, `docs/project-guide.md` is the full
+version: the problem, architecture, how each check is computed, tool choices,
+the evaluation limits, and a 90-second spoken walkthrough.
 
 The long-term design is a layered reviewer:
 
@@ -398,8 +399,8 @@ and it has the known bugs listed below.
 
 ## Project notes
 
-- `docs/interview-notes.md` — design decisions, numbers, likely questions, and
-  the mistakes that changed the code.
+- `docs/project-guide.md` — full project description: problem, architecture,
+  per-rule computation, tool choices, evaluation limits, and interview prep.
 - `.github/workflows/ci.yml` — runs `npm run verify` on Node 20 and 22.
 
 ---
