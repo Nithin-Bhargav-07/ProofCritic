@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "description": "Statement-level corpus for STATCHECK. Each item is one reported test statistic taken verbatim from a published paper, with the outcome a careful auditor should assign. Five outcomes come from the reference implementation's manually extracted test materials; the rest were recomputed independently with scipy and spot-checked by hand.",
+  "provenance": {
+    "reference": "statcheck R package (v1.6.1) test materials, inst/test_materials",
+    "referenceUrl": "https://github.com/MicheleNuijten/statcheck",
+    "referenceLicence": "GPL-3 (reference only; no reference code is included here)",
+    "recomputation": "SciPy 1.13.1, two-tailed by default, with the reported statistic's rounding propagated",
+    "note": "Outcomes are per-statistic, not per-paper. `undecidable` marks a threshold claim whose recomputed interval straddles the reported bound; the reference implementation calls that case consistent, we decline to adjudicate it."
+  },
+  "items": [
+    {
+      "id": "ref-t37",
+      "paper": "statcheck test material, Paper 1",
+      "raw": "t(37) = -4.93, p < .001",
+      "outcome": "consistent",
+      "decisionError": false,
+      "source": "reference"
+    },
+    {
+      "id": "ref-z154",
+      "paper": "statcheck test material, Paper 1",
+      "raw": "Z = 1.54, p = .14",
+      "outcome": "inconsistent",
+      "decisionError": false,
+      "source": "reference"
+    },
+    {
+      "id": "ref-f1203",
+      "paper": "statcheck test material, Paper 1",
+      "raw": "F(2,56) = 1.203, p < .001",
+      "outcome": "decision_error",
+      "decisionError": true,
+      "source": "reference"
+    },
+    {
+      "id": "ref-r34",
+      "paper": "statcheck test material, Paper 3",
+      "raw": "r(46) = .34, p = .03",
+      "outcome": "inconsistent",
+      "decisionError": false,
+      "source": "reference"
+    },
+    {
+      "id": "ref-chi1355",
+      "paper": "statcheck test material, Paper 5",
+      "raw": "\u03c7\u00b2(8) = 13.55, p = .094",
+      "outcome": "consistent",
+      "decisionError": false,
+      "source": "reference"
+    },
+
+    {
+      "id": "chung-t604",
+      "paper": "Chung et al., manually extracted stats",
+      "raw": "t(604) = 6.88, p < .001",
+      "outcome": "consistent",
+      "decisionError": false,
+      "source": "scipy"
+    },
+    {
+      "id": "todd-f726",
+      "paper": "Todd et al., manually extracted stats",
+      "raw": "F(1, 726) = 6.33, p = .01",
+      "outcome": "consistent",
+      "decisionError": false,
+      "source": "scipy"
+    },
+    {
+      "id": "aloe-z217",
+      "paper": "Aloe & Becker, manually extracted stats",
+      "raw": "z = 2.17, p = .03",
+      "outcome": "consistent",
+      "decisionError": false,
+      "source": "scipy"
+    },
+    {
+      "id": "sandoval-f403",
+      "paper": "Sandoval et al., manually extracted stats",
+      "raw": "F(1, 36) = 4.03, p = .05",
+      "outcome": "consistent",
+      "decisionError": false,
+      "source": "scipy",
+      "note": "Computed p is .0514; the reported rounding interval still contains it."
+    },
+    {
+      "id": "sandoval-r17",
+      "paper": "Sandoval et al., manually extracted stats",
+      "raw": "r(17) = .07, p > .25",
+      "outcome": "consistent",
+      "decisionError": false,
+      "source": "scipy"
+    },
+    {
+      "id": "sandoval-t0",
+      "paper": "Sandoval et al., manually extracted stats",
+      "raw": "t(19) = 0.0, p > .25",
+      "outcome": "consistent",
+      "decisionError": false,
+      "source": "scipy"
+    },
+    {
+      "id": "todd-chi1191",
+      "paper": "Todd et al., manually extracted stats",
+      "raw": "\u03c7\u00b2(14, N = 1008) = 11.91, p = .61",
+      "outcome": "consistent",
+      "decisionError": false,
+      "source": "scipy"
+    },
+    {
+      "id": "sandoval-t280",
+      "paper": "Sandoval et al., manually extracted stats",
+      "raw": "t (18) = 2.80, p = .006",
+      "outcome": "inconsistent",
+      "decisionError": false,
+      "source": "scipy",
+      "note": "Computed p is .0116."
+    },
+    {
+      "id": "sandoval-t366",
+      "paper": "Sandoval et al., manually extracted stats",
+      "raw": "t(19) = 3.66, p < .001",
+      "outcome": "inconsistent",
+      "decisionError": false,
+      "source": "scipy",
+      "note": "Computed p is .0017, not below .001."
+    },
+    {
+      "id": "costa-f573",
+      "paper": "Costa et al., manually extracted stats",
+      "raw": "F(1, 186) = 5.73, p = .01",
+      "outcome": "inconsistent",
+      "decisionError": false,
+      "source": "scipy",
+      "note": "Computed p is .0176."
+    },
+    {
+      "id": "chung-z316",
+      "paper": "Chung et al., manually extracted stats",
+      "raw": "z = 3.16, p < .001",
+      "outcome": "inconsistent",
+      "decisionError": false,
+      "source": "scipy",
+      "note": "Computed p is .0016, not below .001."
+    },
+    {
+      "id": "zhang-f1033",
+      "paper": "Zhang et al., manually extracted stats",
+      "raw": "F(1, 86) = 10.33, p = .01",
+      "outcome": "inconsistent",
+      "decisionError": false,
+      "source": "scipy",
+      "note": "Computed p is .0018."
+    },
+    {
+      "id": "mausbach-t197",
+      "paper": "Mausbach et al., manually extracted stats",
+      "raw": "t(185.73) = 1.97, p = .050",
+      "outcome": "consistent",
+      "decisionError": false,
+      "source": "scipy",
+      "note": "Computed p is .0503; reported to three places it is .050."
+    },
+    {
+      "id": "nuijten-t20",
+      "paper": "statcheck test material, Nuijten et al.",
+      "raw": "t(28) = 2.0, p < .05",
+      "outcome": "undecidable",
+      "decisionError": false,
+      "source": "reference",
+      "note": "Reference labels this consistent; the computed interval straddles .05, so the honest outcome is undecidable."
+    }
+  ]
+}

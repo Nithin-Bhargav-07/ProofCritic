@@ -1,78 +1,113 @@
 #!/usr/bin/env node
 
-
+import 'dotenv/config';
 import fs from 'fs-extra';
 import path from 'path';
 import chalk from 'chalk';
 import { fileURLToPath } from 'url';
+import { ORCHESTRATOR, PANEL, agentDir, skillPath } from './panel.js';
+import { getProviderInfo, checkApiKey } from './llm.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const REQUIRED = [
-  ['agent.yaml',                              'Root manifest'],
-  ['SOUL.md',                                 'Orchestrator identity'],
-  ['RULES.md',                                'Orchestrator rules'],
-  ['agents/dr-rigor/agent.yaml',              'Dr. Rigor manifest'],
-  ['agents/dr-rigor/SOUL.md',                 'Dr. Rigor identity'],
-  ['agents/dr-rigor/RULES.md',                'Dr. Rigor rules'],
-  ['agents/prof-factcheck/agent.yaml',        'Prof. Factcheck manifest'],
-  ['agents/prof-factcheck/SOUL.md',           'Prof. Factcheck identity'],
-  ['agents/prof-factcheck/RULES.md',          'Prof. Factcheck rules'],
-  ['agents/ms-clarity/agent.yaml',            'Ms. Clarity manifest'],
-  ['agents/ms-clarity/SOUL.md',               'Ms. Clarity identity'],
-  ['agents/ms-clarity/RULES.md',              'Ms. Clarity rules'],
-  ['skills/statistical-review/SKILL.md',      'Statistical review skill'],
-  ['skills/fact-check/SKILL.md',              'Fact-check skill'],
-  ['skills/writing-review/SKILL.md',          'Writing review skill'],
-  ['skills/synthesize-report/SKILL.md',       'Synthesize report skill'],
-  ['knowledge/review-standards.md',           'Knowledge base'],
-  ['memory/patterns.md',                      'Memory system'],
-  ['hooks/bootstrap.md',                      'Bootstrap hook'],
-  ['hooks/teardown.md',                       'Teardown hook'],
-  ['src/index.js',                            'Main entry point'],
-  ['src/llm.js',                              'LLM client'],
-  ['src/loader.js',                           'Agent loader'],
-  ['src/reviewer.js',                         'Reviewer runtime'],
-  ['src/synthesizer.js',                      'Synthesizer runtime'],
-  ['src/memory.js',                           'Memory runtime'],
-  ['src/utils.js',                            'Utilities'],
-  ['package.json',                            'Node.js manifest'],
+  ['SOUL.md', 'Orchestrator identity'],
+  ['RULES.md', 'Orchestrator rules'],
+  ...PANEL.flatMap(agent => [
+    [`agents/${agent.id}/SOUL.md`, `${agent.label} identity`],
+    [`agents/${agent.id}/RULES.md`, `${agent.label} rules`],
+    [`skills/${agent.skill}/SKILL.md`, `${agent.label} skill`],
+  ]),
+  [`skills/${ORCHESTRATOR.synthesizeSkill}/SKILL.md`, 'Synthesis skill'],
+  ['knowledge/review-standards.md', 'Shared knowledge base'],
+  ['memory/patterns.md', 'Pattern ledger'],
+  ['src/index.js', 'CLI entry point'],
+  ['src/panel.js', 'Panel registry'],
+  ['src/schema.js', 'Record schemas'],
+  ['src/store.js', 'Findings store'],
+  ['src/pipeline.js', 'Check pipeline'],
+  ['src/verify/span.js', 'Span verifier'],
+  ['src/checks/stats.js', 'Distribution functions'],
+  ['src/checks/scan.js', 'Statistic scanner'],
+  ['src/checks/statcheck.js', 'STATCHECK rule'],
+  ['src/checks/grim.js', 'GRIM rule'],
+  ['src/checks/consistency.js', 'Consistency rules'],
+  ['src/checks/index.js', 'Rule set'],
+  ['src/ingest/latex.js', 'LaTeX converter'],
+  ['src/ingest/arxiv.js', 'arXiv ingestion'],
+  ['src/ingest/text.js', 'Text sectioning'],
+  ['src/ingest/cli.js', 'Ingestion inspector'],
+  ['src/cli/review.js', 'Deterministic audit CLI'],
+  ['eval/run.js', 'Eval harness'],
+  ['eval/set.json', 'Eval set'],
+  ['eval/fixtures/apa-planted.md', 'Planted-defect fixture'],
+  ['eval/fixtures/apa-clean.md', 'Clean control fixture'],
+  ['src/llm.js', 'Provider client'],
+  ['src/loader.js', 'Agent loader'],
+  ['src/reviewer.js', 'Reviewer runtime'],
+  ['src/synthesizer.js', 'Synthesizer runtime'],
+  ['src/memory.js', 'Memory runtime'],
+  ['src/utils.js', 'Utilities'],
+  ['package.json', 'Node.js manifest'],
 ];
 
+const MIN_NODE_MAJOR = 18;
+
 async function validate() {
-  console.log(chalk.bold('\nScholarMind â Validation\n'));
-  let passed = 0, failed = 0;
+  console.log(chalk.bold('\nProofCritic - Validation\n'));
+  let passed = 0;
+  const missing = [];
 
   for (const [filePath, label] of REQUIRED) {
-    const exists = await fs.pathExists(path.join(ROOT, filePath));
-    if (exists) {
-      console.log(chalk.green('  â ') + chalk.dim(filePath.padEnd(42)) + label);
+    if (await fs.pathExists(path.join(ROOT, filePath))) {
+      console.log(chalk.green('  ok  ') + chalk.dim(filePath.padEnd(42)) + label);
       passed++;
     } else {
-      console.log(chalk.red('  â ') + filePath.padEnd(42) + chalk.red(label + ' â MISSING'));
-      failed++;
+      console.log(chalk.red('  x   ') + filePath.padEnd(42) + chalk.red(label + ' - MISSING'));
+      missing.push(filePath);
     }
   }
 
-  // Check env / API key
-  const provider = process.env.SCHOLAR_PROVIDER || 'gemini';
-  const keyMap = { gemini: 'GEMINI_API_KEY', groq: 'GROQ_API_KEY', anthropic: 'ANTHROPIC_API_KEY', ollama: null };
-  const keyName = keyMap[provider];
-  const hasKey = !keyName || !!process.env[keyName];
-
   console.log('\n' + chalk.bold('  Environment:'));
-  console.log(chalk.dim('  Provider: ') + chalk.cyan(provider));
-  console.log((hasKey ? chalk.green('  â ') : chalk.yellow('  â  ')) +
-    (keyName ? keyName : 'No key needed (Ollama)') +
-    (hasKey ? ' is set' : ' not set â add to .env before running'));
 
-  console.log('\n  ' + 'â'.repeat(44));
-  if (failed === 0) {
-    console.log(chalk.green.bold(`  â All ${passed} checks passed. ScholarMind is ready.\n`));
-    console.log('  Run: ' + chalk.cyan('npm run review') + ' (with paper.md in root)\n');
+  const nodeMajor = Number(process.versions.node.split('.')[0]);
+  const nodeOk = nodeMajor >= MIN_NODE_MAJOR;
+  console.log((nodeOk ? chalk.green('  ok  ') : chalk.red('  x   ')) +
+    `Node ${process.versions.node}` + (nodeOk ? '' : chalk.red(` - need >= ${MIN_NODE_MAJOR}`)));
+
+  const provider = getProviderInfo();
+  console.log(chalk.dim('  ...  Provider: ') + chalk.cyan(provider.name) + chalk.dim(' / ') + provider.model);
+
+  const { ok: hasKey, keyName } = checkApiKey();
+  console.log((hasKey ? chalk.green('  ok  ') : chalk.yellow('  !   ')) +
+    (keyName ?? 'No API key required') +
+    (hasKey ? ' is set' : ' not set - copy .env.example to .env'));
+
+  const hasPaper = await Promise.any(
+    ['paper.md', 'paper.txt', 'manuscript.md', 'manuscript.txt']
+      .map(f => fs.pathExists(path.join(ROOT, f)).then(exists => {
+        if (!exists) throw new Error('missing');
+        return f;
+      }))
+  ).catch(() => null);
+  console.log((hasPaper ? chalk.green('  ok  ') : chalk.yellow('  !   ')) +
+    (hasPaper ? `Paper: ${hasPaper}` : 'No paper found - add paper.md before running'));
+
+  console.log('\n  ' + '-'.repeat(44));
+  const failed = missing.length > 0 || !nodeOk;
+  if (!failed) {
+    console.log(chalk.green.bold(`  All ${passed} file checks passed.`));
+    if (!hasKey) {
+      console.log(chalk.yellow('  Set your API key in .env before running the panel.'));
+    } else if (!hasPaper) {
+      console.log(chalk.yellow('  Add paper.md, then run: ') + chalk.cyan('npm run review'));
+    } else {
+      console.log('  Run: ' + chalk.cyan('npm run review'));
+    }
+    console.log('');
   } else {
-    console.log(chalk.red(`  â ${failed} file(s) missing. Add them and re-run.\n`));
+    console.log(chalk.red(`  ${missing.length} file(s) missing or Node too old.`));
+    console.log('');
     process.exit(1);
   }
 }

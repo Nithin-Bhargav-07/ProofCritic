@@ -1,9 +1,7 @@
 import chalk from 'chalk';
 import { chat } from './llm.js';
 
-export async function synthesizeReport({
-  agent, skill, paperTitle, rigorReport, factReport, clarityReport,
-}) {
+export async function synthesizeReport({ agent, skill, paperTitle, reviews }) {
   const skillBody = skill.replace(/^---[\s\S]*?---\n/, '').trim();
   const now = new Date().toISOString();
 
@@ -20,22 +18,19 @@ export async function synthesizeReport({
     '**Verdict:** REJECT',
   ].join('\n\n');
 
-  const user = `Synthesize the three reviewer reports below into a final ScholarMind editorial report.
+  const sections = reviews
+    .map(({ agent: reviewer, report }) => `## ${reviewer.label} - ${reviewer.role}\n${report}`)
+    .join('\n\n');
+
+  const user = `Synthesize the reviewer reports below into a final ScholarMind editorial report.
 
 Paper: ${paperTitle}
 Date: ${now}
 
-## Dr. Rigor's Report (Statistical Review)
-${rigorReport}
-
-## Prof. Factcheck's Report (Domain & Factual Review)
-${factReport}
-
-## Ms. Clarity's Report (Writing & Structure Review)
-${clarityReport}
+${sections}
 
 Now produce the complete final ScholarMind Review Report following your output template exactly.
-Cross-reference findings, note any consensus (ââ) or two-reviewer agreement (â), determine the verdict using your decision tree, and write the Author Action List.`;
+Cross-reference findings, note any consensus or two-reviewer agreement, determine the verdict using your decision tree, and write the Author Action List.`;
 
   console.log(chalk.dim('\n  Synthesizing...\n'));
   process.stdout.write(chalk.bold('  [ScholarMind] '));

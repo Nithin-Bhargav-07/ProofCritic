@@ -1,0 +1,51 @@
+{
+  "version": 2,
+  "description": "Deterministic-engine eval set. One fixture has six planted defects; one is a matched clean control where any finding is a false positive.",
+  "cases": [
+    {
+      "id": "fixture-apa-planted",
+      "kind": "fixture",
+      "paper": "fixtures/apa-planted.md",
+      "notes": "Six planted defects: inconsistent t-test, GRIM violation, n mismatch, percentages summing to 105, F/t identity mismatch, CI/p conflict.",
+      "expected": [
+        {
+          "ruleId": "STATCHECK",
+          "outcome": "inconsistent",
+          "spanContains": "t(28) = 1.05, p = .03"
+        },
+        {
+          "ruleId": "GRIM",
+          "outcome": "inconsistent",
+          "spanContains": "M = 2.37"
+        },
+        {
+          "ruleId": "N_CONSISTENCY",
+          "outcome": "inconsistent",
+          "spanContains": "112 students"
+        },
+        {
+          "ruleId": "PERCENT_SUM",
+          "outcome": "inconsistent",
+          "spanContains": "45% reported high use"
+        },
+        {
+          "ruleId": "F_T_IDENTITY",
+          "outcome": "inconsistent",
+          "spanContains": "F(1, 28) = 1.10"
+        },
+        {
+          "ruleId": "CI_P_CONFLICT",
+          "outcome": "inconsistent",
+          "spanContains": "95% CI [0.02, 0.61]"
+        }
+      ]
+    },
+    {
+      "id": "fixture-apa-clean",
+      "kind": "fixture",
+      "paper": "fixtures/apa-clean.md",
+      "notes": "Negative control: exercises all six rule patterns while staying internally consistent. Any finding here is a false positive.",
+      "expected": []
+    }
+  ]
+}

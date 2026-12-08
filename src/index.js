@@ -1,28 +1,27 @@
 #!/usr/bin/env node
 
-
 import 'dotenv/config';
 import fs from 'fs-extra';
 import path from 'path';
 import chalk from 'chalk';
 import { fileURLToPath } from 'url';
-import { loadAgentConfig } from './loader.js';
+import { ORCHESTRATOR, PANEL, agentDir, skillPath, fallbackBriefs } from './panel.js';
+import { loadAgent } from './loader.js';
 import { runReviewer } from './reviewer.js';
 import { synthesizeReport } from './synthesizer.js';
 import { updateMemory } from './memory.js';
 import { findPaper, extractTitle } from './utils.js';
 import { chat, getProviderInfo, checkApiKey } from './llm.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 async function main() {
   const provider = getProviderInfo();
   const { ok, keyName } = checkApiKey();
 
   console.log(chalk.bold('\n  ScholarMind v1.0.0'));
-  console.log(chalk.bold('  AI Peer Review Panel · gitagent\n'));
-  
+  console.log(chalk.bold('  AI Peer Review Panel\n'));
+
   console.log(
     chalk.dim('  Provider : ') + chalk.cyan(provider.name) +
     (provider.free ? chalk.green(' (free)') : chalk.yellow(' (paid)')) +
@@ -31,9 +30,9 @@ async function main() {
   console.log(chalk.dim('  Model    : ') + chalk.cyan(provider.model) + '\n');
 
   if (!ok) {
-    console.error(chalk.red(`✗  ${keyName} is not set.\n`));
-    console.error('  Fix it by creating a .env file in your project root:');
-    console.error(chalk.cyan(`\n  ${keyName}=your-key-here\n`));
+    console.error(chalk.red(`x  ${keyName} is not set.\n`));
+    console.error('  Copy .env.example to .env and fill in your key:\n');
+    console.error(chalk.cyan(`  ${keyName}=your-key-here\n`));
     if (keyName === 'GEMINI_API_KEY') {
       console.error('  Get a free key at: ' + chalk.underline('https://aistudio.google.com/app/apikey'));
     } else if (keyName === 'GROQ_API_KEY') {
@@ -52,53 +51,44 @@ async function main() {
   }
 
   const paperContent = await fs.readFile(paperPath, 'utf8');
-  const paperTitle   = extractTitle(paperContent, paperPath);
-  console.log(chalk.green('✓  Paper : ') + chalk.bold(paperTitle) + '\n');
+  const paperTitle = extractTitle(paperContent, paperPath);
+  console.log(chalk.green('ok  Paper : ') + chalk.bold(paperTitle) + '\n');
 
-  const [orchestrator, drRigor, profFactcheck, msClarity] = await Promise.all([
-    loadAgentConfig(ROOT),
-    loadAgentConfig(path.join(ROOT, 'agents', 'dr-rigor')),
-    loadAgentConfig(path.join(ROOT, 'agents', 'prof-factcheck')),
-    loadAgentConfig(path.join(ROOT, 'agents', 'ms-clarity')),
+  const [orchestrator, ...reviewerConfigs] = await Promise.all([
+    loadAgent(agentDir(ROOT, ORCHESTRATOR)),
+    ...PANEL.map(agent => loadAgent(agentDir(ROOT, agent))),
   ]);
+  const configFor = Object.fromEntries(PANEL.map((agent, i) => [agent.id, reviewerConfigs[i]]));
 
-  const memory    = await fs.readFile(path.join(ROOT, 'memory', 'patterns.md'), 'utf8');
+  const memory = await fs.readFile(path.join(ROOT, 'memory', 'patterns.md'), 'utf8');
   const knowledge = await fs.readFile(path.join(ROOT, 'knowledge', 'review-standards.md'), 'utf8');
 
   console.log(chalk.bold('ScholarMind') + ' is briefing the panel...\n');
   const briefs = await writeBriefs(orchestrator, paperContent, paperTitle, memory);
 
-
   console.log('Dispatching reviewers in parallel:\n');
 
-  const [rigorReport, factReport, clarityReport] = await Promise.all([
-    runReviewer({
-      agent: drRigor,
-      skillPath: path.join(ROOT, 'skills', 'statistical-review', 'SKILL.md'),
-      paper: paperContent, brief: briefs.drRigor, knowledge,
-      label: 'Dr. Rigor', color: chalk.red,
-    }),
-    runReviewer({
-      agent: profFactcheck,
-      skillPath: path.join(ROOT, 'skills', 'fact-check', 'SKILL.md'),
-      paper: paperContent, brief: briefs.profFactcheck, knowledge,
-      label: 'Prof. Factcheck', color: chalk.blue,
-    }),
-    runReviewer({
-      agent: msClarity,
-      skillPath: path.join(ROOT, 'skills', 'writing-review', 'SKILL.md'),
-      paper: paperContent, brief: briefs.msClarity, knowledge,
-      label: 'Ms. Clarity', color: chalk.magenta,
-    }),
-  ]);
+  const reports = await Promise.all(
+    PANEL.map(agent => runReviewer({
+      agent: configFor[agent.id],
+      skillPath: skillPath(ROOT, agent.skill),
+      paper: paperContent,
+      brief: briefs[agent.briefKey] ?? agent.fallbackBrief,
+      knowledge,
+      label: agent.label,
+      color: chalk[agent.color],
+    }))
+  );
 
   console.log('\n' + chalk.bold('ScholarMind') + ' is synthesizing the final report...');
   const synthSkill = await fs.readFile(
-    path.join(ROOT, 'skills', 'synthesize-report', 'SKILL.md'), 'utf8'
+    skillPath(ROOT, ORCHESTRATOR.synthesizeSkill), 'utf8'
   );
   const { report, verdict } = await synthesizeReport({
-    agent: orchestrator, skill: synthSkill,
-    paperTitle, rigorReport, factReport, clarityReport,
+    agent: orchestrator,
+    skill: synthSkill,
+    paperTitle,
+    reviews: PANEL.map((agent, i) => ({ agent, report: reports[i] })),
   });
 
   await fs.ensureDir(path.join(ROOT, 'reviews'));
@@ -106,46 +96,60 @@ async function main() {
   const reportPath = path.join(ROOT, 'reviews', `review-${ts}.md`);
   await fs.writeFile(reportPath, report, 'utf8');
 
-  await updateMemory(ROOT, paperTitle, verdict, rigorReport, factReport, clarityReport);
+  await updateMemory(ROOT, paperTitle, verdict, reports);
   await fs.ensureDir(path.join(ROOT, 'memory', 'past-reviews'));
   await fs.copy(paperPath, path.join(ROOT, 'memory', 'past-reviews', `${ts}-paper.md`));
 
   const vc = { ACCEPT: chalk.green, 'MINOR REVISION': chalk.yellow, 'MAJOR REVISION': chalk.red, REJECT: chalk.bgRed.white }[verdict] || chalk.white;
 
   console.log(chalk.bold('\n  Review Complete'));
-  console.log(chalk.green('✓  ScholarMind review complete.\n'));
   console.log('  Paper   : ' + chalk.bold(paperTitle));
   console.log('  Verdict : ' + vc.bold(verdict));
   console.log('  Report  : ' + chalk.cyan(reportPath));
   console.log('\n  Panel signed off:');
-  console.log('    ' + chalk.green('✓') + '  Dr. Rigor');
-  console.log('    ' + chalk.green('✓') + '  Prof. Factcheck');
-  console.log('    ' + chalk.green('✓') + '  Ms. Clarity\n');
+  for (const agent of PANEL) {
+    console.log('    ' + chalk.green('ok') + '  ' + agent.label);
+  }
+  console.log('');
 }
 
 async function writeBriefs(orchestrator, paper, title, memory) {
-  const system = `${orchestrator.soul}\n\nYou are briefing your three reviewers before they begin. Be specific to what you see in this paper.`;
-  const user   = `Paper title: ${title}\n\nPaper preview (first 2000 chars):\n${paper.slice(0, 2000)}\n\nPast review patterns:\n${memory}\n\nWrite a 2-sentence brief for each reviewer telling them what to specifically watch for in THIS paper.\nRespond ONLY in this exact JSON — no other text:\n{"drRigor":"...","profFactcheck":"...","msClarity":"..."}`;
+  const roster = PANEL
+    .map(a => `- ${a.label} (${a.role}) -> JSON key "${a.briefKey}"`)
+    .join('\n');
+  const shape = JSON.stringify(Object.fromEntries(PANEL.map(a => [a.briefKey, '...'])));
+
+  const system = `${orchestrator.soul}\n\nYou are briefing your reviewers before they begin. Be specific to what you see in this paper.`;
+  const user = `Paper title: ${title}
+
+Paper preview (first 2000 chars):
+${paper.slice(0, 2000)}
+
+Past review patterns:
+${memory}
+
+Reviewers and the JSON key each one must be assigned:
+${roster}
+
+Write a 2-sentence brief for each reviewer telling them what to specifically watch for in THIS paper.
+Respond ONLY in this exact JSON, no other text:
+${shape}`;
 
   try {
-    const raw    = await chat({ system, user, maxTokens: 350 });
-    const json   = raw.match(/\{[\s\S]*?\}/)?.[0];
+    const raw = await chat({ system, user, maxTokens: 350 });
+    const json = raw.match(/\{[\s\S]*\}/)?.[0];
     const briefs = JSON.parse(json);
-    console.log(chalk.dim('  Dr. Rigor       : ') + briefs.drRigor);
-    console.log(chalk.dim('  Prof. Factcheck : ') + briefs.profFactcheck);
-    console.log(chalk.dim('  Ms. Clarity     : ') + briefs.msClarity + '\n');
-    return briefs;
+    for (const agent of PANEL) {
+      console.log(chalk.dim(`  ${agent.label.padEnd(16)}: `) + (briefs[agent.briefKey] ?? ''));
+    }
+    console.log('');
+    return { ...fallbackBriefs(), ...briefs };
   } catch {
-    
-    return {
-      drRigor:       'Focus on sample size, statistical tests, effect sizes, and confidence intervals.',
-      profFactcheck: 'Focus on citation accuracy, missing literature, and logical gaps.',
-      msClarity:     'Focus on abstract completeness, structure, paragraph discipline, and figure captions.',
-    };
+    return fallbackBriefs();
   }
 }
 
 main().catch(err => {
-  console.error(chalk.red('\n✗  Error: ') + err.message);
+  console.error(chalk.red('\n  Error: ') + err.message);
   process.exit(1);
 });

@@ -1,12 +1,12 @@
 import fs from 'fs-extra';
 import path from 'path';
 
-export async function updateMemory(repoRoot, paperTitle, verdict, rigorReport, factReport, clarityReport) {
+export async function updateMemory(repoRoot, paperTitle, verdict, reports) {
   const memoryPath = path.join(repoRoot, 'memory', 'patterns.md');
   if (!await fs.pathExists(memoryPath)) return;
 
   let memory = await fs.readFile(memoryPath, 'utf8');
-  const allReports = [rigorReport, factReport, clarityReport].join('\n');
+  const allReports = reports.join('\n');
   const today = new Date().toISOString().split('T')[0];
 
   const patterns = [
@@ -39,9 +39,9 @@ export async function updateMemory(repoRoot, paperTitle, verdict, rigorReport, f
   // Add row to Review History table
   const flaw = extractFlaw(allReports);
   const row = `| ${today} | ${paperTitle.slice(0, 40)} | ${verdict} | ${flaw} |`;
-  memory = memory.replace('| â | â | â | â |', row);
+  memory = memory.replace('| - | - | - | - |', row);
 
-  // Add learned calibration if pattern hits â¥ 5
+  // Add learned calibration if pattern hits >= 5
   for (const pattern of patterns) {
     const m = memory.match(new RegExp(`\\| ${esc(pattern.key)} \\| (\\d+) \\|`));
     if (m && parseInt(m[1]) >= 5) {

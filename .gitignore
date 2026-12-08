@@ -3,3 +3,7 @@ node_modules/
 *.log
 memory/past-reviews/*-paper.md
 reviews/
+data/
+*.db
+*.db-wal
+*.db-shm
