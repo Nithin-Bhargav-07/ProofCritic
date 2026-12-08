@@ -2,11 +2,9 @@
   "name": "proofcritic",
   "version": "1.2.0",
   "description": "A statistical auditor for research papers: deterministic checks, quoted evidence, guardrailed agents, and an eval harness.",
-  "main": "src/index.js",
+  "main": "src/cli/review.js",
   "type": "module",
   "scripts": {
-    "start": "node src/index.js",
-    "review": "node src/index.js",
     "validate": "node src/validate.js",
     "test": "node --test",
     "demo": "node src/cli/review.js eval/fixtures/apa-planted.md && node eval/statcheck-eval.js && node eval/ablation.js",
@@ -30,11 +28,11 @@
     "node": ">=18.0.0"
   },
   "keywords": [
+    "statistical-auditing",
     "peer-review",
-    "multi-agent",
-    "llm",
-    "research",
-    "ai-agent"
+    "research-tools",
+    "evaluation",
+    "llm"
   ],
   "license": "MIT"
 }

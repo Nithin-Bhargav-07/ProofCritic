@@ -248,7 +248,7 @@ checked", never "wrong". Cached lookups live under `data/cache/doi/`.
 
 Plain Node.js ESM. No agent framework: the interpretation layer is a small,
 explicit orchestrator. The deterministic engine remains the only source of
-findings. The legacy chat panel is a separate, still-runnable track.
+findings.
 
 ```
 src/
@@ -271,6 +271,7 @@ src/
     arxiv.js        e-print fetch, gunzip/untar, main-file selection
     text.js         Markdown section derivation
   cli/review.js     deterministic audit CLI
+  llm.js            Gemini/Groq/Anthropic/Ollama client (agent layer only)
   agents/
     packet.js       evidence packet: finding + one sentence, never full text
     schema.js       strict wire contracts; no finding or severity fields
@@ -287,9 +288,6 @@ eval/
   labels/           curated statistic labels + provenance
   oracle.js         finding/expectation matching
   metrics.js        precision, recall, F1, Cohen's kappa
-
-src/index.js        legacy LLM panel (brief -> 3 reviewers -> synthesis)
-agents/ skills/     legacy panel prompts
 ```
 
 ### Invariants
@@ -316,21 +314,6 @@ Two tiers, both normalised rather than fuzzy:
 Tier 2 exists because LaTeX math and prose disagree about spacing: `$p<.05$`
 converts to `p<.05`, while an author may write `p < .05`. The method used is
 reported so the fallback rate can be counted.
-
----
-
-## Legacy LLM panel
-
-`src/index.js` still runs the original three-reviewer Gemini panel:
-
-```bash
-cp .env.example .env
-npm run review
-```
-
-It writes `reviews/review-<timestamp>.md`. This track is intentionally
-untouched while the deterministic engine is built; it is not the differentiator
-and it has the known bugs listed below.
 
 ---
 
@@ -372,9 +355,6 @@ and it has the known bugs listed below.
 - **`DOI_IDENTITY` is opt-in and conservative.** It needs network access, skips
   short titles, and treats lookup failures as "not checked". It will miss wrong
   DOIs whose resolved title happens to share vocabulary with the reference.
-- **Legacy panel bugs remain** (deliberately, to avoid mixing tracks): the
-  pattern ledger is inert, a failed reviewer is treated as a review, and the
-  verdict is extracted by regex with a silent fallback.
 
 ---
 

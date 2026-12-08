@@ -6,8 +6,8 @@ const KEY_FOR = {
 };
 
 /**
- * Resolve a live provider without importing the legacy chat module until a
- * call is actually made. That keeps every guardrail test offline and makes the
+ * Resolve a live provider without importing the chat client until a call is
+ * actually made. That keeps every guardrail test offline and makes the
  * "no key configured" state explicit instead of a stack trace at import time.
  */
 export function envProvider({ env = process.env, chatFn } = {}) {

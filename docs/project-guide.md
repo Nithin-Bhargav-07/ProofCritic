@@ -470,7 +470,7 @@ little about coverage.
 
 | Choice | Reason |
 | --- | --- |
-| **Node.js ESM** | No build step, native `fetch`, built-in streams for gzip/tar, and the same runtime as the legacy panel. A CLI plus async network calls does not need a larger platform. |
+| **Node.js ESM** | No build step, native `fetch`, built-in streams for gzip/tar, and one runtime for the CLI, ingestion, and eval. A CLI plus async network calls does not need a larger platform. |
 | **No agent framework** | The orchestration is small and explicit: build packets, call a provider, validate, cross-examine, fold challenges. A framework would add surface area without adding evidence. The interesting part is the contract, not the graph. |
 | **zod** | Runtime validation at every boundary. `.strict()` objects reject unknown keys, which is what makes "the model cannot add a finding" structural rather than a convention. |
 | **better-sqlite3** | Embedded, synchronous, transactional, and serverless. Findings are records; SQLite gives deduplication and revision diffs without operating a database. |
@@ -561,9 +561,8 @@ npm run eval:statements                # 19-item STATCHECK corpus
 npm run eval:ablation                  # template vs model
 ```
 
-The legacy three-reviewer chat panel still runs at `src/index.js`
-(`npm run review`) but it is a separate, deliberately untouched track. It is not
-the measured product.
+The project has no web frontend. The product surface is the CLI, the JSON
+record, and the evaluation harness.
 
 ---
 

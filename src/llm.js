@@ -1,4 +1,12 @@
 
+/**
+ * Model-provider client used by the optional agent layer.
+ *
+ * Gemini, Groq, Anthropic and Ollama share one `chat()` interface. Nothing in
+ * the deterministic engine imports this module; `agents/provider.js` loads it
+ * only when a model is configured.
+ */
+
 const PROVIDER = process.env.SCHOLAR_PROVIDER || 'gemini';
 
 const DEFAULT_MODELS = {
