@@ -1,9 +1,10 @@
 {
-  "version": 2,
-  "description": "Deterministic-engine eval set. One fixture has six planted defects; one is a matched clean control where any finding is a false positive.",
+  "version": 3,
+  "description": "Deterministic-engine eval set. Cases are split by measurement track: recall on planted inconsistencies, precision on clean controls and adjudicated real-paper findings. The tracks are never combined into one accuracy score.",
   "cases": [
     {
       "id": "fixture-apa-planted",
+      "track": "recall",
       "kind": "fixture",
       "paper": "fixtures/apa-planted.md",
       "notes": "Six planted defects: inconsistent t-test, GRIM violation, n mismatch, percentages summing to 105, F/t identity mismatch, CI/p conflict.",
@@ -42,10 +43,30 @@
     },
     {
       "id": "fixture-apa-clean",
+      "track": "precision",
       "kind": "fixture",
       "paper": "fixtures/apa-clean.md",
       "notes": "Negative control: exercises all six rule patterns while staying internally consistent. Any finding here is a false positive.",
       "expected": []
+    },
+    {
+      "id": "paper-md",
+      "track": "precision",
+      "kind": "file",
+      "paper": "../paper.md",
+      "notes": "Adjudicated real-input findings. Pearson r is reported without degrees of freedom in both the abstract and the results, so p cannot be recomputed. Both records are correct `undecidable` outcomes, not inconsistency claims.",
+      "expected": [
+        {
+          "ruleId": "STATCHECK",
+          "outcome": "undecidable",
+          "spanContains": "r = -0.41"
+        },
+        {
+          "ruleId": "STATCHECK",
+          "outcome": "undecidable",
+          "spanContains": "r = -0.41"
+        }
+      ]
     }
   ]
 }

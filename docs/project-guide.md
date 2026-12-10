@@ -61,7 +61,7 @@ verifier; the agent layers are optional; the verdict is not built yet.
 | 2. Specialist agents | built, unmeasured | Explain evidence; never author it |
 | 3. Cross-examination | built | Challenge interpretations that overreach |
 | 4. Span verifier | built | Prove that every quote exists in the text |
-| 5. Verdict + store | store built, verdict pending | Persist findings; derive a recommendation |
+| 5. Verdict + store | store + diffs built, verdict pending | Persist findings per version; compare revisions; derive a neutral summary |
 
 The numbering is conceptual, not execution order. The span verifier is applied
 to deterministic findings *before* any agent sees them, so a model never
@@ -71,6 +71,7 @@ receives an unverified quote.
                     ┌────────────────────────────────────┐
    arXiv id ───────▶│ Ingestion                          │
    .md / .txt       │  e-print → gzip/tar → .tex         │
+   .pdf             │  LaTeX / Markdown / text PDF       │
                     │  → sections, references, plain text│
                     └──────────────────┬─────────────────┘
                                        │ Paper: text + offsets
@@ -92,13 +93,14 @@ receives an unverified quote.
                                 ▼               ▼
                     ┌──────────────────┐   ┌──────────────────┐
                     │ SQLite store     │   │ Evidence packets │
-                    │ papers/findings  │   │ finding + 1 sentence
-                    └──────────────────┘   └────────┬─────────┘
-                                                    ▼
-                                          ┌──────────────────┐
-                                          │ Interpreter      │
-                                          │ Cross-examiner   │
-                                          └──────────────────┘
+                    │ per paper version│   │ finding + 1 sentence
+                    └────────┬─────────┘   └────────┬─────────┘
+                             │                      ▼
+                             ▼            ┌──────────────────┐
+                    ┌──────────────────┐  │ Interpreter      │
+                    │ Revision diff    │  │ Cross-examiner   │
+                    │ rule + evidence  │  └──────────────────┘
+                    └──────────────────┘
 ```
 
 ### 3.1 The data flow
@@ -112,10 +114,12 @@ receives an unverified quote.
    severity policy, and runs span verification.
 4. **Verify.** The quoted text is located in the paper with a normalised
    matcher. If it is absent, the finding is downgraded to `unverified`.
-5. **Persist.** Findings go into SQLite. The report is a view over the store,
-   not the source of truth.
+5. **Persist.** Findings go into SQLite against `(paperId, version)`. The report
+   is a view over the store, not the source of truth.
 6. **Interpret (optional).** Evidence packets go to a model. The model returns
    assessments, not findings. A second pass can contest them.
+7. **Compare (optional).** Two stored versions are diffed by rule and normalised
+   evidence; changes in character offsets are ignored.
 
 ### 3.2 The record model
 
@@ -165,11 +169,25 @@ tables, math, and a bibliography.
 - If the `.tex` has no bibliography, a `.bbl` file is parsed as a fallback.
 - Markdown and plain text use `src/ingest/text.js`, which derives section
   offsets without altering the text.
+- `src/ingest/pdf.js` is an extraction layer, not a rule set. It turns a
+  text-based, single-column PDF into the same `Paper` shape, so checks run
+  unchanged. Span offsets refer to the extracted text, not to PDF coordinates.
 
 The canonical text is never re-flowed after ingestion. That is what makes span
 offsets stable.
 
-**Known limit:** PDF-only arXiv submissions are rejected, not parsed badly.
+**PDF v1 scope.** Text-based single-column PDFs are supported. Scanned or
+image-only PDFs (`E_PDF_SCANNED`), two-column body pages (`E_PDF_LAYOUT`),
+encrypted PDFs (`E_PDF_ENCRYPTED`), files with no text (`E_PDF_NO_TEXT`) and
+malformed files (`E_PDF_INVALID`) are rejected with explicit errors. Tables,
+footnotes and running headers are not reconstructed. PDF-only arXiv submissions
+are still rejected at the arXiv layer; local PDFs go through this extractor.
+
+**Revision storage.** Findings are keyed by `(paperId, version)`.
+`src/diff.js` compares two versions by `ruleId` plus normalised `reported`
+evidence. Raw offsets are deliberately excluded: editing an earlier paragraph
+shifts every later offset, so offset-based matching would mark every unchanged
+finding as new.
 
 ---
 
@@ -390,27 +408,72 @@ is explanation and prioritisation, not recall.
 
 ## 7. Evaluation
 
-The project is measured in three ways.
+The project reports three measurements separately — precision, recall, and
+extraction coverage — and never combines them into one accuracy score. There are
+also two calibration harnesses: a formal boundary specification and the
+statement corpus.
 
-### 7.1 Paper-level fixtures
-
-`eval/set.json` contains two hand-written papers:
-
-- a planted paper with six defects, one for each offline rule;
-- a matched clean control that exercises the same patterns while staying
-  internally consistent.
-
-`eval/run.js` runs the pipeline and scores findings against expected
+`eval/run.js` scores the precision and recall tracks against expected
 `ruleId`/`outcome`/`spanContains` triples. `eval/oracle.js` does the matching;
 `eval/metrics.js` computes precision, recall, F1, and Cohen's kappa.
 
-Current result: **6/6 planted defects found, 0 false positives on the clean
-control.**
+### 7.1 Recall on curated / planted inconsistencies
 
-This is a regression test, not a precision estimate. The clean control is
-hand-written.
+The recall track contains one hand-written paper with six planted defects, one
+for each offline rule. Current result: **6/6 found, 0 spurious findings.**
 
-### 7.2 Statement-level STATCHECK corpus
+This is a regression test, not an estimate of recall on the literature.
+
+### 7.2 Precision on clean controls and adjudicated real-input findings
+
+The precision track contains:
+
+- a matched clean control that exercises the same patterns while staying
+  internally consistent; any finding there would be a false positive;
+- `paper.md`, where `STATCHECK` emits two `undecidable` records because Pearson
+  `r` is reported in both the abstract and the results without degrees of
+  freedom.
+
+Current result: **0 clean-control findings; 0 inconsistent real-input
+findings; 2 adjudicated `undecidable` records; precision `-`.**
+
+The dash is the point. There are no real-input inconsistency findings to judge
+yet, so precision is not measured. The adjudications are single-rater and the
+sample is tiny; a credible corpus needs more papers and a second labeler.
+
+Statement-level precision does exist on real published statistics: the 19-item
+corpus in §7.5 reports 9 inconsistent outcomes with 0 false positives. That is
+evidence for the arithmetic on isolated statements, not for full-paper
+precision.
+
+### 7.3 Extraction coverage per input format
+
+The same six statistics are written in Markdown, LaTeX and a text PDF.
+`eval/extraction.js` measures how many survive ingestion with the p-value still
+attached, and how many recovered spans locate exactly.
+
+Current result: **6/6 paired and locatable in every format.** This isolates
+format loss from detection. The PDF is deliberately simple: it does not
+represent tables, two-column layouts or scanned pages, which are rejected or
+unsupported.
+
+### 7.4 Formal boundary specification
+
+`eval/boundaries.json` is a contract, not a bag of fixtures. Every case declares
+whether the expected result is `finding`, `no_finding`, or `undecidable`. The
+58 cases cover rounding and decision boundaries (`.049`, `.05`, `.051`), missing
+and degenerate degrees of freedom, degrees of freedom written outside the
+parentheses, `chi^2(14, N = 1008)`, Unicode `χ²`, ASCII `x2`, tight spacing
+around `=` and `,`, multiple statistics in one paragraph, percentage change
+versus partition, GRIM without a scale hint, F/t pairing, DOI case differences,
+resolver failure, and exact / normalised / loose / paraphrase span matching.
+All 58 match their stated outcome.
+
+Three cases are tagged `regression: true` for bugs the engine actually had:
+`N =` inside chi-square degrees of freedom, stated attrition misread as an `N`
+mismatch, and change language misread as a percentage partition.
+
+### 7.5 Statement-level STATCHECK corpus
 
 `eval/labels/statcheck-curated.json` contains 19 reported statistics, each
 paired with the outcome a careful auditor should assign. It isolates the
@@ -433,7 +496,7 @@ Nineteen items is a calibration set, not a population estimate. It says the
 arithmetic and outcome policy are right on audited examples; it does not say how
 often the rule is right on a random paper.
 
-### 7.3 Interpretation ablation
+### 7.6 Interpretation ablation
 
 `eval/ablation.js` runs two arms over the same findings:
 
@@ -445,7 +508,7 @@ Both use the same packets, the same wire format, and the same validation.
 Current result:
 
 ```
-template : accepted=6 contested=0 rejected=0 errors=0
+template : accepted=8 contested=0 rejected=0 errors=0
 agent    : not run — GEMINI_API_KEY is not set
 ```
 
@@ -454,7 +517,7 @@ agent layer has no channel for adding findings. Whether a model's explanations
 are more useful to a human than the template's is **not measured**; that needs
 reader ratings, not another benchmark invented by the author.
 
-### 7.4 Real-paper smoke test
+### 7.7 Real-paper smoke test
 
 The engine was run over 28 real arXiv papers (ML, statistics, q-bio, econ;
 LaTeX source only): **0 findings, 0 check errors**. Nine PDF-only submissions
@@ -521,24 +584,23 @@ and there is no agent framework.
 
 ## 10. Future scope
 
-1. **PDF ingestion.** Put `unpdf` or `pdf-parse` behind the same
-   `latexToDocument` interface, recover sections from layout, and keep span
-   offsets stable.
-2. **Full-paper labelled corpus.** Label 10–20 complete papers and report
-   per-paper agreement. That would turn paper-level recall from a fixture
-   result into a measured number.
+1. **PDF v2.** Table and footnote recovery, then two-column reading order. The
+   explicit rejection policy should stay until either is measured.
+2. **Full-paper labelled corpus.** Label 5–10 complete papers with two raters
+   and report agreement. That would turn paper-level precision and recall from
+   a fixture result into measured numbers.
 3. **Human reader study for agent usefulness.** The guardrails are tested; the
    open question is whether model explanations help a reviewer more than the
    deterministic template. That needs ratings, not another automatic metric.
 4. **Claim-level citation verification.** Fetch the cited abstract or full text
    and check whether a claim appears there, returning `undecidable` when the
    source is inaccessible.
-5. **Computed verdict and revision diffs.** Derive a recommendation from
-   severity counts and verified status, store it, and show what changed between
-   two versions of a paper.
+5. **Neutral triage verdict.** Derive a summary from severity counts and
+   verified status, store it, and show it next to revision diffs. It should
+   summarise, not recommend accept/reject.
 6. **Broader statistic coverage.** Regression tables, p-values in separate
-   columns, and `t = 2.1, df = 28` forms. Each addition needs its own negative
-   control.
+   columns, and `t = 2.1, df = 28` forms. Each addition needs its own boundary
+   cases and negative control.
 
 ---
 
@@ -548,15 +610,22 @@ and there is no agent framework.
 npm install
 
 npm run demo                 # audit + statement eval + ablation
-npm run verify               # tests, file checks, paper eval, statement eval
+npm run verify               # tests, file checks, all eval tracks
 
 npm run audit -- 1706.03762            # real arXiv paper
 npm run audit -- paper.md --json       # machine-readable
+npm run audit -- paper.pdf             # text-based, single-column PDF
 npm run audit -- paper.md --db data/proofcritic.db
 npm run audit -- 1706.03762 --citations  # opt-in DOI resolution
 
+npm run audit -- draft-v1.md --db data/audit.db --id my-paper --version 1
+npm run audit -- draft-v2.md --db data/audit.db --id my-paper --version 2
+npm run diff -- data/audit.db my-paper 1 2   # revision diff
+
 npm run ingest -- 1706.03762           # ingestion only
-npm run eval                           # paper-level fixtures
+npm run eval                           # precision + recall tracks
+npm run eval:boundaries                # 58-case boundary specification
+npm run eval:extraction                # per-format ingestion coverage
 npm run eval:statements                # 19-item STATCHECK corpus
 npm run eval:ablation                  # template vs model
 ```
@@ -593,13 +662,15 @@ record, and the evaluation harness.
 
 **Overall flow**
 
-> The paper goes through ingestion, then deterministic checks recompute
-> p-values, GRIM, sample-size consistency, percentage sums, CI/p agreement,
-> F/t identity, and DOI identity. Every finding carries a quote, and a span
-> verifier locates that quote in the paper. Only then does the optional agent
-> layer see an evidence packet — not the manuscript. It can explain a finding,
-> but it cannot add, remove, or upgrade one. A second pass can mark an
-> interpretation as overreach.
+> The paper goes through ingestion — arXiv LaTeX, Markdown, or a text-based
+> single-column PDF — then deterministic checks recompute p-values, GRIM,
+> sample-size consistency, percentage sums, CI/p agreement, F/t identity, and
+> DOI identity. Every finding carries a quote, and a span verifier locates that
+> quote in the paper. Only then does the optional agent layer see an evidence
+> packet — not the manuscript. It can explain a finding, but it cannot add,
+> remove, or upgrade one. A second pass can mark an interpretation as overreach.
+> Findings are stored per paper version, so two drafts can be diffed by rule and
+> normalised evidence rather than shifting offsets.
 
 **Result**
 
@@ -613,9 +684,12 @@ record, and the evaluation harness.
 > On a curated set of published statistics it reproduced the independent labels,
 > including cases where the honest answer was "undecidable". On real arXiv
 > papers it stayed quiet rather than inventing issues, which is the property
-> that matters most for a review tool. The agent layer is measured separately:
-> it cannot change the finding set, and when no model is configured the system
-> says "not measured" instead of pretending.
+> that matters most for a review tool. The evaluation keeps three measurements
+> apart: recall on planted defects, precision on clean and adjudicated inputs,
+> and extraction coverage per format. The precision track currently reports
+> "not measured" rather than a convenient number. The agent layer is measured
+> separately: it cannot change the finding set, and when no model is configured
+> the system says "not measured" instead of pretending.
 
 **Close**
 
@@ -677,8 +751,10 @@ paper → parse → checks → findings → verify → store
 
 **"What would you do next?"**
 
-> PDF ingestion and a full-paper labelled corpus, so paper-level recall becomes
-> a measured number. After that, claim-level citation verification, with
+> A full-paper labelled corpus with two raters, so real-input precision and
+> recall become measured numbers. PDF v1 already handles text-based
+> single-column files and rejects the rest; PDF v2 would add tables and
+> two-column order. After that, claim-level citation verification, with
 > `undecidable` when the cited source is inaccessible.
 
 ### 12.4 Numbers to quote, with their limits
@@ -686,9 +762,12 @@ paper → parse → checks → findings → verify → store
 | Claim | Limit |
 | --- | --- |
 | 19/19 audited statistics reproduced; kappa 1.00 | Curated calibration set, not a prevalence estimate |
-| 6/6 planted defects; 0 false positives on a clean control | Hand-written regression test, not a precision estimate |
+| 6/6 planted defects found; 0 spurious findings | Hand-written recall fixture, not a literature estimate |
+| 0 clean-control findings; precision `-` on real inputs | No adjudicated real-input inconsistency findings yet |
+| 6/6 statistics survive Markdown, LaTeX and a simple PDF | Six statistics per format; not tables, columns or scans |
+| 58 boundary cases match their stated outcome | Hand-authored policy contract, not a random sample |
 | 28 real arXiv papers, 0 findings, 0 check errors | Most do not report APA-style statistics; this is a false-positive probe |
-| 159 hermetic tests | Test count is evidence of coverage, not of accuracy |
+| 177 hermetic tests | Test count is evidence of coverage, not of accuracy |
 | Agent arm `not run` | Honest absence of a configured model, not a hidden failure |
 
 ---

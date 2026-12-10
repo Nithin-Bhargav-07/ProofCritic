@@ -27,6 +27,7 @@ const REQUIRED = [
   ['src/schema.js', 'Record schemas'],
   ['src/store.js', 'Findings store'],
   ['src/pipeline.js', 'Check pipeline'],
+  ['src/diff.js', 'Revision diff'],
   ['src/verify/span.js', 'Span verifier'],
 
   ['src/checks/stats.js', 'Distribution functions'],
@@ -41,8 +42,10 @@ const REQUIRED = [
   ['src/ingest/latex.js', 'LaTeX converter'],
   ['src/ingest/arxiv.js', 'arXiv ingestion'],
   ['src/ingest/text.js', 'Text sectioning'],
+  ['src/ingest/pdf.js', 'PDF extraction layer'],
   ['src/ingest/cli.js', 'Ingestion inspector'],
   ['src/cli/review.js', 'Audit CLI'],
+  ['src/cli/diff.js', 'Revision diff CLI'],
 
   ['src/agents/packet.js', 'Evidence packets'],
   ['src/agents/schema.js', 'Agent wire contracts'],
@@ -55,6 +58,10 @@ const REQUIRED = [
 
   ['eval/run.js', 'Paper eval harness'],
   ['eval/set.json', 'Paper eval set'],
+  ['eval/boundaries.js', 'Boundary specification runner'],
+  ['eval/boundaries.json', 'Formal boundary cases'],
+  ['eval/extraction.js', 'Extraction coverage harness'],
+  ['eval/extraction.json', 'Extraction coverage config'],
   ['eval/statcheck-eval.js', 'Statement eval harness'],
   ['eval/ablation.js', 'Ablation harness'],
   ['eval/metrics.js', 'Metrics'],
@@ -63,6 +70,9 @@ const REQUIRED = [
   ['eval/labels/README.md', 'Statement label provenance'],
   ['eval/fixtures/apa-planted.md', 'Planted-defect fixture'],
   ['eval/fixtures/apa-clean.md', 'Clean control fixture'],
+  ['eval/fixtures/extraction/manuscript.md', 'Markdown extraction fixture'],
+  ['eval/fixtures/extraction/manuscript.tex', 'LaTeX extraction fixture'],
+  ['eval/fixtures/extraction/manuscript.pdf', 'PDF extraction fixture'],
 ];
 
 const MIN_NODE_MAJOR = 18;

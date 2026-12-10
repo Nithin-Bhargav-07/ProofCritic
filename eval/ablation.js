@@ -33,16 +33,16 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SET_PATH = path.join(HERE, 'set.json');
 
 async function loadPaper(caseSpec) {
-  if (caseSpec.kind !== 'fixture') {
+  if (caseSpec.kind !== 'fixture' && caseSpec.kind !== 'file') {
     throw new Error(`Unsupported case kind "${caseSpec.kind}"`);
   }
-  const file = path.join(HERE, caseSpec.paper);
+  const file = path.resolve(HERE, caseSpec.paper);
   const text = await fs.readFile(file, 'utf8');
   const { title, sections } = deriveSections(text);
   return {
     id: caseSpec.id,
     source: 'text',
-    sourceRef: caseSpec.paper,
+    sourceRef: path.relative(process.cwd(), file),
     version: 1,
     title: caseSpec.title ?? title,
     text,

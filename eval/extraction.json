@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "description": "Extraction coverage. The same six statistics are written in three input formats. Coverage is the share that survives ingestion with its p-value still attached; it is reported per format, never folded into detection precision or recall.",
+  "expected": [
+    { "id": "t-main", "type": "t", "value": 1.05, "p": 0.30 },
+    { "id": "F-omnibus", "type": "F", "value": 1.10, "p": 0.30 },
+    { "id": "r-association", "type": "r", "value": 0.31, "p": 0.09 },
+    { "id": "z-difference", "type": "z", "value": 2.31, "p": 0.02 },
+    { "id": "chi-square", "type": "chi2", "value": 5.20, "p": 0.02 },
+    { "id": "t-second", "type": "t", "value": 2.02, "p": 0.05 }
+  ],
+  "sources": [
+    {
+      "id": "markdown",
+      "format": "markdown",
+      "file": "fixtures/extraction/manuscript.md",
+      "minCoverage": 1
+    },
+    {
+      "id": "latex",
+      "format": "latex",
+      "file": "fixtures/extraction/manuscript.tex",
+      "minCoverage": 1
+    },
+    {
+      "id": "pdf",
+      "format": "pdf",
+      "file": "fixtures/extraction/manuscript.pdf",
+      "minCoverage": 1
+    }
+  ]
+}

@@ -1,0 +1,560 @@
+{
+  "version": 1,
+  "description": "Formal boundary specification for the deterministic checks. Every case states whether the expected result is a finding, no finding, or undecidable.",
+  "cases": [
+    {
+      "id": "statcheck-consistent-t",
+      "check": "statcheck",
+      "text": "The effect was t(28) = 1.05, p = .30.",
+      "expected": "no_finding",
+      "note": "The reported p-value overlaps the interval implied by the rounded statistic."
+    },
+    {
+      "id": "statcheck-decision-error",
+      "check": "statcheck",
+      "text": "The effect was t(28) = 1.05, p = .03.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "STATCHECK",
+      "outcome": "inconsistent",
+      "decisionError": true,
+      "note": "The reported p is on the opposite side of .05 from the recomputed interval."
+    },
+    {
+      "id": "statcheck-rounding-consistent",
+      "check": "statcheck",
+      "text": "The effect was t(28) = 2.05, p = .05.",
+      "expected": "no_finding",
+      "note": "Both the statistic and p are rounded; the intervals overlap at the .05 boundary."
+    },
+    {
+      "id": "statcheck-threshold-undecidable",
+      "check": "statcheck",
+      "text": "The effect was t(28) = 2.0, p < .05.",
+      "expected": "undecidable",
+      "count": 1,
+      "ruleId": "STATCHECK",
+      "note": "The statistic interval is wide enough that the recomputed p straddles .05."
+    },
+    {
+      "id": "statcheck-missing-df",
+      "check": "statcheck",
+      "text": "The effect was t = 2.1, p = .04.",
+      "expected": "undecidable",
+      "count": 1,
+      "ruleId": "STATCHECK",
+      "note": "Without degrees of freedom the p-value cannot be recomputed."
+    },
+    {
+      "id": "statcheck-zero-df",
+      "check": "statcheck",
+      "text": "The effect was t(0) = 1.05, p = .30.",
+      "expected": "undecidable",
+      "count": 1,
+      "ruleId": "STATCHECK",
+      "note": "Degenerate degrees of freedom make the tail undefined."
+    },
+    {
+      "id": "statcheck-z-consistent",
+      "check": "statcheck",
+      "text": "The difference was z = 2.31, p = .02.",
+      "expected": "no_finding",
+      "note": "Normal tail recomputation agrees with the reported p."
+    },
+    {
+      "id": "statcheck-r-consistent",
+      "check": "statcheck",
+      "text": "The association was r(28) = .31, p = .09.",
+      "expected": "no_finding",
+      "note": "Correlation is converted to a t statistic before recomputation."
+    },
+    {
+      "id": "statcheck-f-consistent",
+      "check": "statcheck",
+      "text": "The omnibus test was F(1, 28) = 1.10, p = .30.",
+      "expected": "no_finding",
+      "note": "Upper-tail F recomputation agrees with the reported p."
+    },
+    {
+      "id": "statcheck-chi-square-n",
+      "check": "statcheck",
+      "text": "The association was χ²(14, N = 1008) = 25.3, p = .03.",
+      "expected": "no_finding",
+      "regression": true,
+      "note": "Regression case: the scanner must accept N= inside the degrees-of-freedom group."
+    },
+    {
+      "id": "statcheck-multiple",
+      "check": "statcheck",
+      "text": "First, t(28) = 1.05, p = .30. Second, t(28) = 1.05, p = .03.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "STATCHECK",
+      "outcome": "inconsistent",
+      "decisionError": true,
+      "note": "Only the second statistic is inconsistent; the first must not contaminate it."
+    },
+    {
+      "id": "statcheck-no-p",
+      "check": "statcheck",
+      "text": "The effect was t(28) = 1.05.",
+      "expected": "no_finding",
+      "note": "A statistic without a p-value is not a testable p-value claim."
+    },
+    {
+      "id": "statcheck-greater-consistent",
+      "check": "statcheck",
+      "text": "The effect was t(28) = 1.05, p > .05.",
+      "expected": "no_finding",
+      "note": "The recomputed interval is entirely above the threshold."
+    },
+    {
+      "id": "grim-valid",
+      "check": "grim",
+      "text": "On a 5-point Likert scale, M = 2.35 (n = 20).",
+      "expected": "no_finding",
+      "note": "2.35 × 20 = 47, an integer inside the rounding interval."
+    },
+    {
+      "id": "grim-invalid",
+      "check": "grim",
+      "text": "On a 5-point Likert scale, M = 2.37 (n = 20).",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "GRIM",
+      "outcome": "inconsistent",
+      "note": "The interval [47.3, 47.5] contains no integer."
+    },
+    {
+      "id": "grim-no-scale",
+      "check": "grim",
+      "text": "The mean was M = 2.37 (n = 20).",
+      "expected": "no_finding",
+      "note": "Without an integer-granularity scale hint, GRIM must stay quiet."
+    },
+    {
+      "id": "grim-rounding-valid",
+      "check": "grim",
+      "text": "On a 5-point scale, M = 2.40 (n = 20).",
+      "expected": "no_finding",
+      "note": "The upper edge of the rounding interval is still an integer total."
+    },
+    {
+      "id": "n-disjoint",
+      "check": "nConsistency",
+      "text": "## Abstract\nWe surveyed 120 students.\n\n## Methods\nWe analyzed 112 students.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "N_CONSISTENCY",
+      "outcome": "inconsistent",
+      "note": "The abstract and methods share no sample size; the rule asks for reconciliation."
+    },
+    {
+      "id": "n-overlap",
+      "check": "nConsistency",
+      "text": "## Abstract\nWe surveyed 120 students.\n\n## Methods\nWe analyzed 120 students.",
+      "expected": "no_finding",
+      "note": "The two sections share the headline sample size."
+    },
+    {
+      "id": "n-attrition",
+      "check": "nConsistency",
+      "text": "## Abstract\nWe surveyed 120 students.\n\n## Methods\nWe analyzed 112 of 120 students.",
+      "expected": "no_finding",
+      "regression": true,
+      "note": "Regression case: stated attrition must not be treated as a contradiction."
+    },
+    {
+      "id": "n-missing-methods",
+      "check": "nConsistency",
+      "text": "## Abstract\nWe surveyed 120 students.",
+      "expected": "no_finding",
+      "note": "Without a methods section there is nothing to compare."
+    },
+    {
+      "id": "percent-sums",
+      "check": "percentSum",
+      "text": "The categories were 45%, 30%, and 25%.",
+      "expected": "no_finding",
+      "note": "A partition of one whole sums to 100%."
+    },
+    {
+      "id": "percent-over",
+      "check": "percentSum",
+      "text": "The categories were 45%, 30%, and 35%.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "PERCENT_SUM",
+      "outcome": "inconsistent",
+      "note": "The partition sums to 110%."
+    },
+    {
+      "id": "percent-change",
+      "check": "percentSum",
+      "text": "Accuracy increased from 9.2% to 85.4%.",
+      "expected": "no_finding",
+      "regression": true,
+      "note": "Regression case: change language means these are not shares of one whole."
+    },
+    {
+      "id": "percent-model-scores",
+      "check": "percentSum",
+      "text": "Model A scored 91.2%, while Model B scored 85.4%.",
+      "expected": "no_finding",
+      "note": "Without a partition cue, percentages are not summed."
+    },
+    {
+      "id": "percent-proportions",
+      "check": "percentSum",
+      "text": "The proportions were 60% and 30%.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "PERCENT_SUM",
+      "outcome": "inconsistent",
+      "note": "A partition cue with a total inside the plausible band fires."
+    },
+    {
+      "id": "percent-rounding",
+      "check": "percentSum",
+      "text": "The categories were 45%, 30%, and 25.4%.",
+      "expected": "no_finding",
+      "note": "A total within 0.5 of 100 is treated as rounding, not an error."
+    },
+    {
+      "id": "percent-long-table",
+      "check": "percentSum",
+      "text": "The categories were 45%, 30%, and 35%. padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding .",
+      "expected": "no_finding",
+      "note": "Long table-like blobs are skipped rather than treated as prose."
+    },
+    {
+      "id": "ft-mismatch",
+      "check": "fTIdentity",
+      "text": "The contrast was F(1, 28) = 2.10 and t(28) = 1.42.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "F_T_IDENTITY",
+      "outcome": "inconsistent",
+      "note": "With one numerator df, F should equal t²."
+    },
+    {
+      "id": "ft-consistent",
+      "check": "fTIdentity",
+      "text": "The contrast was F(1, 28) = 2.02 and t(28) = 1.42.",
+      "expected": "no_finding",
+      "note": "The two reported values agree within propagated rounding."
+    },
+    {
+      "id": "ft-numerator-df",
+      "check": "fTIdentity",
+      "text": "The contrast was F(2, 28) = 2.10 and t(28) = 1.42.",
+      "expected": "no_finding",
+      "note": "The identity only applies when the numerator df is one."
+    },
+    {
+      "id": "ft-denominator-df",
+      "check": "fTIdentity",
+      "text": "The contrast was F(1, 28) = 2.10 and t(30) = 1.42.",
+      "expected": "no_finding",
+      "note": "Different denominator df means the statistics are not the same contrast."
+    },
+    {
+      "id": "cip-agree",
+      "check": "ciPConflict",
+      "text": "The effect was 0.31, 95% CI [0.02, 0.61], p = .03.",
+      "expected": "no_finding",
+      "note": "The interval excludes zero and the p-value is below .05."
+    },
+    {
+      "id": "cip-ci-includes-null",
+      "check": "ciPConflict",
+      "text": "The effect was 0.31, 95% CI [-0.02, 0.61], p = .03.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "CI_P_CONFLICT",
+      "outcome": "inconsistent",
+      "note": "The interval includes zero but the p-value is significant."
+    },
+    {
+      "id": "cip-p-nonsig",
+      "check": "ciPConflict",
+      "text": "The effect was 0.31, 95% CI [0.02, 0.61], p = .30.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "CI_P_CONFLICT",
+      "outcome": "inconsistent",
+      "note": "The interval excludes zero but the p-value is not significant."
+    },
+    {
+      "id": "cip-ratio-agree",
+      "check": "ciPConflict",
+      "text": "The odds ratio was OR 1.45, 95% CI [1.10, 2.00], p = .03.",
+      "expected": "no_finding",
+      "note": "For ratios the null is 1, and the interval excludes it."
+    },
+    {
+      "id": "cip-ratio-conflict",
+      "check": "ciPConflict",
+      "text": "The odds ratio was OR 1.10, 95% CI [0.80, 1.20], p = .03.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "CI_P_CONFLICT",
+      "outcome": "inconsistent",
+      "note": "The ratio interval includes 1 but the p-value is significant."
+    },
+    {
+      "id": "cip-threshold-agree",
+      "check": "ciPConflict",
+      "text": "The effect was 0.31, 95% CI [0.02, 0.61], p < .05.",
+      "expected": "no_finding",
+      "note": "A threshold claim agrees with an interval that excludes zero."
+    },
+    {
+      "id": "cip-threshold-null",
+      "check": "ciPConflict",
+      "text": "The effect was 0.31, 95% CI [-0.02, 0.61], p > .05.",
+      "expected": "no_finding",
+      "note": "A non-significant threshold agrees with an interval that includes zero."
+    },
+    {
+      "id": "cite-duplicate",
+      "check": "duplicateReferences",
+      "references": [
+        {
+          "key": "a",
+          "raw": "Smith 2020. doi:10.1000/xyz",
+          "doi": "10.1000/xyz"
+        },
+        {
+          "key": "b",
+          "raw": "Smith 2020 again. doi:10.1000/XYZ",
+          "doi": "10.1000/XYZ"
+        }
+      ],
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "DUPLICATE_REFERENCE",
+      "outcome": "inconsistent",
+      "note": "DOI comparison is case-insensitive."
+    },
+    {
+      "id": "cite-unique",
+      "check": "duplicateReferences",
+      "references": [
+        {
+          "key": "a",
+          "raw": "Smith 2020. doi:10.1000/a",
+          "doi": "10.1000/a"
+        },
+        {
+          "key": "b",
+          "raw": "Jones 2021. doi:10.1000/b",
+          "doi": "10.1000/b"
+        }
+      ],
+      "expected": "no_finding",
+      "note": "Different DOIs are not duplicates."
+    },
+    {
+      "id": "cite-duplicate-no-raw",
+      "check": "duplicateReferences",
+      "references": [
+        {
+          "key": "a",
+          "raw": "Smith 2020. doi:10.1000/a",
+          "doi": "10.1000/a"
+        },
+        {
+          "key": "b",
+          "raw": "",
+          "doi": "10.1000/a"
+        }
+      ],
+      "expected": "no_finding",
+      "note": "A duplicate without quotable text is skipped rather than emitted unverified."
+    },
+    {
+      "id": "doi-match",
+      "check": "doiIdentity",
+      "references": [
+        {
+          "key": "vaswani",
+          "raw": "Vaswani et al. Attention is all you need. 2017. doi:10.1/attn",
+          "doi": "10.1/attn"
+        }
+      ],
+      "resolved": {
+        "found": true,
+        "source": "crossref",
+        "title": "Attention Is All You Need",
+        "year": 2017
+      },
+      "expected": "no_finding",
+      "note": "The resolved title appears in the reference text."
+    },
+    {
+      "id": "doi-mismatch",
+      "check": "doiIdentity",
+      "references": [
+        {
+          "key": "smith",
+          "raw": "Smith et al. A study of thing. 2020. doi:10.1/wrong",
+          "doi": "10.1/wrong"
+        }
+      ],
+      "resolved": {
+        "found": true,
+        "source": "crossref",
+        "title": "Quantum Entanglement in Photosynthetic Complexes",
+        "year": 2019
+      },
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "DOI_IDENTITY",
+      "outcome": "inconsistent",
+      "note": "The resolved title shares no content words with the reference."
+    },
+    {
+      "id": "doi-short-title",
+      "check": "doiIdentity",
+      "references": [
+        {
+          "key": "short",
+          "raw": "Smith et al. Deep learning. 2015. doi:10.1/short",
+          "doi": "10.1/short"
+        }
+      ],
+      "resolved": {
+        "found": true,
+        "source": "crossref",
+        "title": "Deep Learning",
+        "year": 2015
+      },
+      "expected": "no_finding",
+      "note": "A title with fewer than three content words is not compared."
+    },
+    {
+      "id": "doi-unresolved",
+      "check": "doiIdentity",
+      "references": [
+        {
+          "key": "missing",
+          "raw": "Smith et al. A study of thing. 2020. doi:10.1/missing",
+          "doi": "10.1/missing"
+        }
+      ],
+      "resolved": null,
+      "expected": "no_finding",
+      "note": "An unresolved DOI means not checked, never wrong."
+    },
+    {
+      "id": "doi-resolver-throws",
+      "check": "doiIdentity",
+      "references": [
+        {
+          "key": "offline",
+          "raw": "Smith et al. A study of thing. 2020. doi:10.1/offline",
+          "doi": "10.1/offline"
+        }
+      ],
+      "resolverThrows": true,
+      "expected": "no_finding",
+      "note": "A network failure must not become a citation finding."
+    },
+    {
+      "id": "span-exact",
+      "check": "span",
+      "text": "The effect was t(28) = 1.05, p = .03.",
+      "quote": "t(28) = 1.05",
+      "expectedFound": true,
+      "note": "Exact quotes locate at their original offsets."
+    },
+    {
+      "id": "span-normalized",
+      "check": "span",
+      "text": "The  effect\nwas significant.",
+      "quote": "The effect was",
+      "expectedFound": true,
+      "note": "Whitespace is collapsed before matching."
+    },
+    {
+      "id": "span-space-insensitive",
+      "check": "span",
+      "text": "The result was p < .05.",
+      "quote": "p<.05",
+      "expectedFound": true,
+      "note": "Tier two ignores spaces, matching LaTeX math to prose."
+    },
+    {
+      "id": "span-paraphrase",
+      "check": "span",
+      "text": "The effect was significant.",
+      "quote": "The result was significant",
+      "expectedFound": false,
+      "note": "Paraphrases are not quotes and must not locate."
+    },
+    {
+      "id": "span-short",
+      "check": "span",
+      "text": "p < .05",
+      "quote": "p",
+      "expectedFound": false,
+      "note": "Quotes shorter than the minimum length are rejected."
+    },
+    {
+      "id": "statcheck-notation-unicode-chi",
+      "check": "statcheck",
+      "text": "The association was χ²(14) = 25.3, p = .30.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "STATCHECK",
+      "outcome": "inconsistent",
+      "note": "Unicode chi-square notation is recognised rather than skipped."
+    },
+    {
+      "id": "statcheck-notation-x2",
+      "check": "statcheck",
+      "text": "The association was x2(14) = 25.3, p = .30.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "STATCHECK",
+      "outcome": "inconsistent",
+      "note": "Non-standard ASCII chi-square notation is recognised."
+    },
+    {
+      "id": "statcheck-tight-spacing",
+      "check": "statcheck",
+      "text": "The effect was t(28)=2.1,p=.01.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "STATCHECK",
+      "outcome": "inconsistent",
+      "note": "Missing spaces around equals signs must not hide a statistic."
+    },
+    {
+      "id": "statcheck-rounding-lower",
+      "check": "statcheck",
+      "text": "The effect was t(28) = 2.05, p = .049.",
+      "expected": "no_finding",
+      "note": "The recomputed interval still contains .049 despite rounding."
+    },
+    {
+      "id": "statcheck-rounding-upper",
+      "check": "statcheck",
+      "text": "The effect was t(28) = 2.05, p = .051.",
+      "expected": "finding",
+      "count": 1,
+      "ruleId": "STATCHECK",
+      "outcome": "inconsistent",
+      "decisionError": false,
+      "note": "The interval tops out below .051; this is a rounding-level mismatch, not a decision error."
+    },
+    {
+      "id": "statcheck-df-outside-group",
+      "check": "statcheck",
+      "text": "The effect was t = 2.1, df = 28, p = .04.",
+      "expected": "no_finding",
+      "note": "Degrees of freedom written outside the parentheses are unsupported; the scanner stays silent rather than mispairing the df."
+    }
+  ]
+}

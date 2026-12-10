@@ -7,6 +7,7 @@ import { runPipeline, CHECKS } from '../pipeline.js';
 import { networkChecks } from '../checks/citations.js';
 import { deriveSections } from '../ingest/text.js';
 import { loadArxivPaper } from '../ingest/arxiv.js';
+import { pdfToPaper } from '../ingest/pdf.js';
 import { openStore } from '../store.js';
 
 /**
@@ -29,18 +30,29 @@ const SEVERITY_COLOUR = {
   note: chalk.dim,
 };
 
-async function loadInput(input, { cacheDir }) {
+async function loadInput(input, { cacheDir, id, version }) {
   const asFile = path.resolve(input);
   const isFile = await fs.stat(asFile).then(s => s.isFile()).catch(() => false);
 
   if (isFile) {
-    const text = await fs.readFile(asFile, 'utf8');
+    const fallbackId = path.basename(input, path.extname(input));
+    const buffer = await fs.readFile(asFile);
+
+    if (buffer.subarray(0, 4).toString('latin1') === '%PDF') {
+      return pdfToPaper(buffer, {
+        id: id ?? fallbackId,
+        sourceRef: input,
+        version,
+      });
+    }
+
+    const text = buffer.toString('utf8');
     const { title, sections } = deriveSections(text);
     return {
-      id: path.basename(input, path.extname(input)),
+      id: id ?? fallbackId,
       source: 'text',
       sourceRef: input,
-      version: 1,
+      version,
       title,
       text,
       sections,
@@ -49,7 +61,12 @@ async function loadInput(input, { cacheDir }) {
     };
   }
 
-  return loadArxivPaper(input, { cacheDir });
+  const paper = await loadArxivPaper(input, { cacheDir });
+  return {
+    ...paper,
+    id: id ?? paper.id,
+    version,
+  };
 }
 
 function quote(text, width = 120) {
@@ -60,7 +77,7 @@ function quote(text, width = 120) {
 function printReport({ paper, findings, errors, elapsed, ruleCount, network }) {
   console.log('');
   console.log(chalk.bold('  ProofCritic  ') + chalk.dim('deterministic audit'));
-  console.log(`  paper  : ${paper.title ?? paper.id}`);
+  console.log(`  paper  : ${paper.title ?? paper.id}${paper.version > 1 ? `  (v${paper.version})` : ''}`);
   console.log(`  source : ${paper.sourceRef}`);
   console.log(`  text   : ${paper.text.length.toLocaleString()} characters, ${paper.sections.length} sections`);
   console.log(`  rules  : ${ruleCount}${network ? '  (includes network)' : ''}    elapsed: ${elapsed} ms`);
@@ -100,7 +117,7 @@ function printReport({ paper, findings, errors, elapsed, ruleCount, network }) {
 
 async function main() {
   const args = process.argv.slice(2);
-  const VALUE_FLAGS = new Set(['--db', '--cache']);
+  const VALUE_FLAGS = new Set(['--db', '--cache', '--id', '--version']);
 
   let input;
   for (let i = 0; i < args.length; i++) {
@@ -112,7 +129,7 @@ async function main() {
   }
 
   if (!input) {
-    console.error('usage: node src/cli/review.js <arxiv-id|file> [--json] [--citations] [--db file] [--cache dir]');
+    console.error('usage: node src/cli/review.js <arxiv-id|file> [--json] [--citations] [--db file] [--cache dir] [--id paperId] [--version n]');
     process.exit(1);
   }
 
@@ -123,9 +140,18 @@ async function main() {
   const dbFile = dbIndex !== -1 ? args[dbIndex + 1] : null;
   const cacheIndex = args.indexOf('--cache');
   const cacheDir = cacheIndex !== -1 ? args[cacheIndex + 1] : path.join('data', 'cache');
+  const idIndex = args.indexOf('--id');
+  const id = idIndex !== -1 ? args[idIndex + 1] : undefined;
+  const versionIndex = args.indexOf('--version');
+  const version = versionIndex !== -1 ? Number(args[versionIndex + 1]) : 1;
+
+  if (!Number.isInteger(version) || version < 1) {
+    console.error('--version must be a positive integer');
+    process.exit(1);
+  }
 
   const startedAt = new Date();
-  const paper = await loadInput(input, { cacheDir });
+  const paper = await loadInput(input, { cacheDir, id, version });
   const { findings, errors } = await runPipeline({ paper, checks });
   const finishedAt = new Date();
 
@@ -149,6 +175,7 @@ async function main() {
     console.log(JSON.stringify({
       paper: {
         id: paper.id,
+        version: paper.version,
         title: paper.title,
         source: paper.source,
         sourceRef: paper.sourceRef,
