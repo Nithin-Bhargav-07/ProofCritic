@@ -1,6 +1,6 @@
 # ProofCritic
 
-![Node.js](https://img.shields.io/badge/Node.js-18+-green?logo=node.js)
+![Node.js](https://img.shields.io/badge/Node.js-22+-green?logo=node.js)
 ![Model](https://img.shields.io/badge/Model-none_needed_for_Layer_1-blue)
 ![License](https://img.shields.io/badge/License-MIT-purple)
 
@@ -53,6 +53,8 @@ This README describes what exists today, not the target architecture.
 ## What runs now
 
 ### Deterministic audit (no API key required)
+
+Requires Node.js 22+.
 
 ```bash
 npm install

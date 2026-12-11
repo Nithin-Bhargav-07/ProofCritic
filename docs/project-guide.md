@@ -612,6 +612,8 @@ and there is no agent framework.
 
 ## 11. Running it
 
+Requires Node.js 22+.
+
 ```bash
 npm install
 
