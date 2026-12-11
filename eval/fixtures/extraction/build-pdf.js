@@ -28,10 +28,11 @@ function textLine(text, x, y) {
  * Build a single-page PDF.
  *
  * `lines` is drawn top-down in one column. Pass `twoColumn` to split the lines
- * evenly across two columns, which is how the unsupported-layout fixture is
- * produced.
+ * evenly across two columns; by default the columns are written in reading
+ * order (left, then right). Pass `interleaved` to write row by row instead,
+ * which is the unverifiable-order fixture.
  */
-export function buildPdf({ lines = [], twoColumn = false, image = false, title = 'Fixture' } = {}) {
+export function buildPdf({ lines = [], twoColumn = false, interleaved = false, image = false, title = 'Fixture' } = {}) {
   const objects = [];
   const content = [];
 
@@ -44,9 +45,20 @@ export function buildPdf({ lines = [], twoColumn = false, image = false, title =
   if (twoColumn) {
     const half = Math.ceil(lines.length / 2);
     const columns = [lines.slice(0, half), lines.slice(half)];
-    for (let col = 0; col < columns.length; col++) {
-      const x = MARGIN + col * 280;
-      columns[col].forEach((line, i) => content.push(textLine(line, x, 790 - i * LEADING)));
+
+    if (interleaved) {
+      const rows = Math.max(...columns.map(column => column.length));
+      for (let row = 0; row < rows; row++) {
+        columns.forEach((column, col) => {
+          if (column[row] === undefined) return;
+          content.push(textLine(column[row], MARGIN + col * 280, 790 - row * LEADING));
+        });
+      }
+    } else {
+      for (let col = 0; col < columns.length; col++) {
+        const x = MARGIN + col * 280;
+        columns[col].forEach((line, i) => content.push(textLine(line, x, 790 - i * LEADING)));
+      }
     }
   } else {
     lines.forEach((line, i) => content.push(textLine(line, MARGIN, 790 - i * LEADING)));
@@ -117,10 +129,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const here = path.dirname(fileURLToPath(import.meta.url));
 
   await fs.writeFile(path.join(here, 'manuscript.pdf'), buildPdf({ lines: EXTRACTION_LINES }));
+  await fs.writeFile(path.join(here, 'manuscript-two-column.pdf'), buildPdf({
+    lines: EXTRACTION_LINES,
+    twoColumn: true,
+  }));
   await fs.writeFile(path.join(here, 'two-column.pdf'), buildPdf({
     lines: Array.from({ length: 48 }, (_, i) => `Column line ${i + 1} with ordinary prose text.`),
     twoColumn: true,
   }));
+  await fs.writeFile(path.join(here, 'two-column-interleaved.pdf'), buildPdf({
+    lines: Array.from({ length: 48 }, (_, i) => `Column line ${i + 1} with ordinary prose text.`),
+    twoColumn: true,
+    interleaved: true,
+  }));
   await fs.writeFile(path.join(here, 'scanned.pdf'), buildPdf({ image: true }));
-  console.log('wrote manuscript.pdf, two-column.pdf, scanned.pdf');
+  console.log('wrote manuscript.pdf, manuscript-two-column.pdf, two-column.pdf, two-column-interleaved.pdf, scanned.pdf');
 }

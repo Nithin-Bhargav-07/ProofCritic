@@ -8,13 +8,15 @@
  * Scope is deliberately narrow, and unsupported inputs fail loudly:
  *   - scanned / image-only PDFs           -> E_PDF_SCANNED
  *   - no text layer at all                -> E_PDF_NO_TEXT
- *   - two-column body pages               -> E_PDF_LAYOUT
+ *   - unverifiable two-column reading order -> E_PDF_LAYOUT
  *   - encrypted PDFs                      -> E_PDF_ENCRYPTED
  *
- * Two-column layouts are rejected rather than guessed at: reading order is the
- * difference between a correct statistic and a spliced one, and a wrong splice
- * is worse than "not supported". Tables, footnotes and running headers are
- * likewise not reconstructed.
+ * Two-column pages are accepted only when the producer's text order can be
+ * verified as column-major and top-to-bottom. A PDF carries no semantic reading
+ * order, so accepting one without that check can splice the bottom of the left
+ * column into the top of the right one and manufacture a statistic. When the
+ * order cannot be verified, the page is rejected rather than guessed at.
+ * Tables, footnotes and running headers are likewise not reconstructed.
  */
 
 import {
@@ -35,26 +37,173 @@ export class PdfIngestError extends Error {
 
 const MIN_TEXT_CHARS = 100;
 const MAX_HEADING_LENGTH = 80;
+const MAX_TITLE_LINES = 3;
+const MAX_TITLE_CHARS = 200;
+const MIN_COLUMN_GUTTER = 8;
+const MIN_COLUMN_PROSE = 8;
+const MIN_PROSE_CHARS = 15;
+const MIN_PROSE_WIDTH = 30;
+const COLUMN_BIN = 2;
+const Y_TOLERANCE = 6;
 
-/** A page where a substantial share of text starts on both sides of the middle. */
-export function looksTwoColumn(items) {
-  const usable = (items ?? []).filter(item => item && item.str.trim() && item.width > 0);
-  if (usable.length < 30) return false;
+function usableItems(items) {
+  return (items ?? []).filter(item => item && item.str.trim() && item.width > 0);
+}
 
-  const xs = usable.map(item => item.x);
-  const min = Math.min(...xs);
-  const max = Math.max(...xs);
-  if (max - min < 200) return false;
+function wider(a, b) {
+  if (!a) return b;
+  return (b.end - b.start) > (a.end - a.start) ? b : a;
+}
 
-  const mid = (min + max) / 2;
-  const gutter = (max - min) * 0.04;
-  const left = usable.filter(item => item.x < mid - gutter).length;
-  const right = usable.filter(item => item.x > mid + gutter).length;
+/**
+ * Find the vertical whitespace gutter between two columns.
+ *
+ * The gutter is a run of low-coverage x-bins near the middle of the page. It
+ * comes from the geometry, not from the producer's text order, so it can be
+ * used to test that order rather than inherit it.
+ */
+export function findColumnGutter(items) {
+  const usable = usableItems(items);
+  if (usable.length < 30) return null;
+
+  const min = Math.min(...usable.map(item => item.x));
+  const max = Math.max(...usable.map(item => item.x + item.width));
+  if (max - min < 200) return null;
+
+  const bins = Math.ceil((max - min) / COLUMN_BIN) + 1;
+  const coverage = new Uint32Array(bins);
+  for (const item of usable) {
+    const from = Math.max(0, Math.floor((item.x - min) / COLUMN_BIN));
+    const to = Math.min(bins - 1, Math.floor((item.x + item.width - min) / COLUMN_BIN));
+    for (let i = from; i <= to; i++) coverage[i] += 1;
+  }
+
+  const low = Math.floor(bins * 0.30);
+  const high = Math.ceil(bins * 0.70);
+  const threshold = Math.max(2, Math.round(usable.length * 0.02));
+  let best = null;
+  let start = -1;
+
+  for (let i = low; i <= high; i++) {
+    if (coverage[i] > threshold) {
+      if (start !== -1) {
+        best = wider(best, { start, end: i });
+        start = -1;
+      }
+    } else if (start === -1) {
+      start = i;
+    }
+  }
+  if (start !== -1) best = wider(best, { start, end: high + 1 });
+  if (!best) return null;
+
+  const gutter = {
+    start: min + best.start * COLUMN_BIN,
+    end: min + best.end * COLUMN_BIN,
+  };
+  return gutter.end - gutter.start >= MIN_COLUMN_GUTTER ? gutter : null;
+}
+
+function columnOf(item, gutter) {
+  if (item.x + item.width <= gutter.start + 1) return 'left';
+  if (item.x >= gutter.end - 1) return 'right';
+  return 'full';
+}
+
+/** A page where a substantial share of text sits on both sides of the gutter. */
+export function looksTwoColumn(items, gutter = findColumnGutter(items)) {
+  if (!gutter) return false;
+  const usable = usableItems(items);
+  if (usable.length === 0) return false;
+
+  let left = 0;
+  let right = 0;
+  for (const item of usable) {
+    if (item.x + item.width <= gutter.start + 1) left += 1;
+    else if (item.x >= gutter.end - 1) right += 1;
+  }
   const straddling = usable.length - left - right;
 
   return left / usable.length >= 0.25
     && right / usable.length >= 0.25
     && straddling / usable.length <= 0.25;
+}
+
+/**
+ * Verify that the producer's item order is a sensible two-column reading of the
+ * page: left before right, each column top-to-bottom, with full-width elements
+ * starting a new band when the following text sits below them.
+ *
+ * This is the guard that lets a two-column PDF through without trusting the
+ * PDF. An interleaved or bottom-to-top stream fails and stays unsupported.
+ */
+export function verifyTwoColumnOrder(items, gutter = findColumnGutter(items)) {
+  if (!gutter) return { ok: false, reason: 'no column gutter' };
+
+  const prose = usableItems(items).filter(item =>
+    item.str.trim().length >= MIN_PROSE_CHARS && item.width >= MIN_PROSE_WIDTH
+  );
+
+  let left = 0;
+  let right = 0;
+  for (const item of prose) {
+    const column = columnOf(item, gutter);
+    if (column === 'left') left += 1;
+    if (column === 'right') right += 1;
+  }
+  if (left < MIN_COLUMN_PROSE || right < MIN_COLUMN_PROSE) {
+    return { ok: false, reason: 'not enough prose on both sides of the gutter', left, right };
+  }
+
+  let seenLeft = false;
+  let seenRight = false;
+  let lastColumn = null;
+  let lastY = null;
+  let fullWidth = null;
+
+  for (const item of prose) {
+    const column = columnOf(item, gutter);
+    if (column === 'full') {
+      fullWidth = item;
+      continue;
+    }
+
+    if (fullWidth) {
+      // A full-width heading or figure starts a new band when the next text is
+      // below it. Reset the expected order for that band.
+      if (item.y < fullWidth.y - Y_TOLERANCE) {
+        seenLeft = false;
+        seenRight = false;
+        lastColumn = null;
+        lastY = null;
+      }
+      fullWidth = null;
+    }
+
+    if (column === 'left') {
+      if (seenRight) {
+        return { ok: false, reason: 'left column resumes after right column' };
+      }
+      if (lastColumn === 'left' && item.y > lastY + Y_TOLERANCE) {
+        return { ok: false, reason: 'left column does not read top-to-bottom' };
+      }
+      seenLeft = true;
+      lastColumn = 'left';
+      lastY = item.y;
+    } else {
+      if (!seenLeft) {
+        return { ok: false, reason: 'right column appears before left column' };
+      }
+      if (lastColumn === 'right' && item.y > lastY + Y_TOLERANCE) {
+        return { ok: false, reason: 'right column does not read top-to-bottom' };
+      }
+      seenRight = true;
+      lastColumn = 'right';
+      lastY = item.y;
+    }
+  }
+
+  return { ok: true, left, right };
 }
 
 const KNOWN_HEADING = /^(?:\d+(?:\.\d+)*\.?\s+)?(abstract|introduction|related work|background|methods?|materials and methods|results?|discussion|conclusions?|limitations?|references|acknowledg(?:e)?ments?)\b[.:]?\s*$/i;
@@ -81,6 +230,19 @@ function slug(title) {
 }
 
 /**
+ * The title is the first non-empty block before the first heading. In a PDF the
+ * front matter also contains authors and affiliations, so taking everything up
+ * to the first heading would turn half the first page into the title.
+ */
+function titleFromFrontMatter(text) {
+  const block = text.split(/\n\s*\n/, 1)[0].trim();
+  if (!block) return undefined;
+
+  const lines = block.split('\n').map(line => line.trim()).filter(Boolean);
+  return lines.slice(0, MAX_TITLE_LINES).join(' ').slice(0, MAX_TITLE_CHARS).trim() || undefined;
+}
+
+/**
  * Derive sections from line structure without altering the text. The first
  * heading is treated as the title only when no earlier non-empty line exists.
  */
@@ -97,9 +259,9 @@ export function sectionsFromText(text) {
 
   if (headings.length === 0) return { title: undefined, sections: [] };
 
-  const firstLine = text.slice(0, headings[0].start).trim();
-  const title = firstLine || headings[0].title;
-  const sectionHeadings = firstLine ? headings : headings.slice(1);
+  const frontMatter = text.slice(0, headings[0].start).trim();
+  const title = titleFromFrontMatter(frontMatter) ?? headings[0].title;
+  const sectionHeadings = frontMatter ? headings : headings.slice(1);
 
   const sections = sectionHeadings.map((heading, i) => {
     const start = heading.start;
@@ -177,13 +339,18 @@ export async function pdfToPaper(buffer, {
   }
 
   const { items } = await extractTextItems(doc);
-  const columnPage = items.findIndex(looksTwoColumn);
-  if (columnPage !== -1) {
-    throw new PdfIngestError(
-      'E_PDF_LAYOUT',
-      `PDF page ${columnPage + 1} looks two-column. Two-column reading order is not supported in PDF v1; `
-      + 'use the LaTeX source or a single-column PDF.'
-    );
+  for (let page = 0; page < items.length; page++) {
+    const gutter = findColumnGutter(items[page]);
+    if (!looksTwoColumn(items[page], gutter)) continue;
+
+    const verdict = verifyTwoColumnOrder(items[page], gutter);
+    if (!verdict.ok) {
+      throw new PdfIngestError(
+        'E_PDF_LAYOUT',
+        `PDF page ${page + 1} is two-column but its reading order could not be verified `
+        + `(${verdict.reason}). Use the LaTeX source or a single-column PDF.`
+      );
+    }
   }
 
   const extracted = await extractText(doc, { mergePages: false });

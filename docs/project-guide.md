@@ -170,18 +170,22 @@ tables, math, and a bibliography.
 - Markdown and plain text use `src/ingest/text.js`, which derives section
   offsets without altering the text.
 - `src/ingest/pdf.js` is an extraction layer, not a rule set. It turns a
-  text-based, single-column PDF into the same `Paper` shape, so checks run
-  unchanged. Span offsets refer to the extracted text, not to PDF coordinates.
+  text-based PDF into the same `Paper` shape, so checks run unchanged. Span
+  offsets refer to the extracted text, not to PDF coordinates.
 
 The canonical text is never re-flowed after ingestion. That is what makes span
 offsets stable.
 
-**PDF v1 scope.** Text-based single-column PDFs are supported. Scanned or
-image-only PDFs (`E_PDF_SCANNED`), two-column body pages (`E_PDF_LAYOUT`),
+**PDF v1 scope.** Text-based PDFs are supported. Single-column pages are read
+directly. A two-column page is accepted only when a geometric gutter is found
+and the producer's item order verifies as left-before-right, top-to-bottom
+within each column; interleaved, right-first and bottom-to-top streams are
+rejected as `E_PDF_LAYOUT`. Scanned or image-only PDFs (`E_PDF_SCANNED`),
 encrypted PDFs (`E_PDF_ENCRYPTED`), files with no text (`E_PDF_NO_TEXT`) and
 malformed files (`E_PDF_INVALID`) are rejected with explicit errors. Tables,
-footnotes and running headers are not reconstructed. PDF-only arXiv submissions
-are still rejected at the arXiv layer; local PDFs go through this extractor.
+footnotes, running headers and three-plus-column layouts are not reconstructed.
+PDF-only arXiv submissions are still rejected at the arXiv layer; local PDFs go
+through this extractor.
 
 **Revision storage.** Findings are keyed by `(paperId, version)`.
 `src/diff.js` compares two versions by `ruleId` plus normalised `reported`
@@ -448,14 +452,15 @@ precision.
 
 ### 7.3 Extraction coverage per input format
 
-The same six statistics are written in Markdown, LaTeX and a text PDF.
-`eval/extraction.js` measures how many survive ingestion with the p-value still
-attached, and how many recovered spans locate exactly.
+The same six statistics are written in Markdown, LaTeX, a single-column PDF and
+a verified two-column PDF. `eval/extraction.js` measures how many survive
+ingestion with the p-value still attached, and how many recovered spans locate
+exactly.
 
-Current result: **6/6 paired and locatable in every format.** This isolates
-format loss from detection. The PDF is deliberately simple: it does not
-represent tables, two-column layouts or scanned pages, which are rejected or
-unsupported.
+Current result: **6/6 paired and locatable in every input.** This isolates
+format loss from detection. The fixtures are deliberately simple: they do not
+represent tables, three-plus-column layouts or scanned pages, which are rejected
+or unsupported.
 
 ### 7.4 Formal boundary specification
 
@@ -584,8 +589,9 @@ and there is no agent framework.
 
 ## 10. Future scope
 
-1. **PDF v2.** Table and footnote recovery, then two-column reading order. The
-   explicit rejection policy should stay until either is measured.
+1. **PDF v2.** Table and footnote recovery, and layouts beyond the verified
+   two-column case. The explicit rejection policy should stay until the new
+   paths are measured.
 2. **Full-paper labelled corpus.** Label 5–10 complete papers with two raters
    and report agreement. That would turn paper-level precision and recall from
    a fixture result into measured numbers.
@@ -614,7 +620,7 @@ npm run verify               # tests, file checks, all eval tracks
 
 npm run audit -- 1706.03762            # real arXiv paper
 npm run audit -- paper.md --json       # machine-readable
-npm run audit -- paper.pdf             # text-based, single-column PDF
+npm run audit -- paper.pdf             # text-based PDF (single or verified two-column)
 npm run audit -- paper.md --db data/proofcritic.db
 npm run audit -- 1706.03762 --citations  # opt-in DOI resolution
 
@@ -662,12 +668,13 @@ record, and the evaluation harness.
 
 **Overall flow**
 
-> The paper goes through ingestion — arXiv LaTeX, Markdown, or a text-based
-> single-column PDF — then deterministic checks recompute p-values, GRIM,
-> sample-size consistency, percentage sums, CI/p agreement, F/t identity, and
-> DOI identity. Every finding carries a quote, and a span verifier locates that
-> quote in the paper. Only then does the optional agent layer see an evidence
-> packet — not the manuscript. It can explain a finding, but it cannot add,
+> The paper goes through ingestion — arXiv LaTeX, Markdown, or a text-based PDF
+> with a single column or a verified two-column order — then deterministic
+> checks recompute p-values, GRIM, sample-size consistency, percentage sums,
+> CI/p agreement, F/t identity, and DOI identity. Every finding carries a quote,
+> and a span verifier locates that quote in the paper. Only then does the
+> optional agent layer see an evidence packet — not the manuscript. It can
+> explain a finding, but it cannot add,
 > remove, or upgrade one. A second pass can mark an interpretation as overreach.
 > Findings are stored per paper version, so two drafts can be diffed by rule and
 > normalised evidence rather than shifting offsets.
@@ -753,9 +760,9 @@ paper → parse → checks → findings → verify → store
 
 > A full-paper labelled corpus with two raters, so real-input precision and
 > recall become measured numbers. PDF v1 already handles text-based
-> single-column files and rejects the rest; PDF v2 would add tables and
-> two-column order. After that, claim-level citation verification, with
-> `undecidable` when the cited source is inaccessible.
+> single-column and verified two-column files and rejects the rest; PDF v2
+> would add tables and figure-heavy layouts. After that, claim-level citation
+> verification, with `undecidable` when the cited source is inaccessible.
 
 ### 12.4 Numbers to quote, with their limits
 
@@ -764,10 +771,10 @@ paper → parse → checks → findings → verify → store
 | 19/19 audited statistics reproduced; kappa 1.00 | Curated calibration set, not a prevalence estimate |
 | 6/6 planted defects found; 0 spurious findings | Hand-written recall fixture, not a literature estimate |
 | 0 clean-control findings; precision `-` on real inputs | No adjudicated real-input inconsistency findings yet |
-| 6/6 statistics survive Markdown, LaTeX and a simple PDF | Six statistics per format; not tables, columns or scans |
+| 6/6 statistics survive Markdown, LaTeX, single-column PDF and verified two-column PDF | Six statistics per input; not tables, three-plus-column layouts or scans |
 | 58 boundary cases match their stated outcome | Hand-authored policy contract, not a random sample |
 | 28 real arXiv papers, 0 findings, 0 check errors | Most do not report APA-style statistics; this is a false-positive probe |
-| 177 hermetic tests | Test count is evidence of coverage, not of accuracy |
+| 182 hermetic tests | Test count is evidence of coverage, not of accuracy |
 | Agent arm `not run` | Honest absence of a configured model, not a hidden failure |
 
 ---

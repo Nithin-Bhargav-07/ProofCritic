@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Extraction coverage. The same six statistics are written in three input formats. Coverage is the share that survives ingestion with its p-value still attached; it is reported per format, never folded into detection precision or recall.",
+  "description": "Extraction coverage. The same six statistics are written in four input formats. Coverage is the share that survives ingestion with its p-value still attached; it is reported per format, never folded into detection precision or recall.",
   "expected": [
     { "id": "t-main", "type": "t", "value": 1.05, "p": 0.30 },
     { "id": "F-omnibus", "type": "F", "value": 1.10, "p": 0.30 },
@@ -26,6 +26,12 @@
       "id": "pdf",
       "format": "pdf",
       "file": "fixtures/extraction/manuscript.pdf",
+      "minCoverage": 1
+    },
+    {
+      "id": "pdf-two-column",
+      "format": "pdf",
+      "file": "fixtures/extraction/manuscript-two-column.pdf",
       "minCoverage": 1
     }
   ]

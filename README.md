@@ -15,12 +15,13 @@ cannot be, because evidence is arithmetic and text matching.
 **At a glance**
 
 - 7 offline rules plus 1 opt-in DOI check; no API key for the core.
-- 177 hermetic tests, a 58-case boundary specification, and per-format
+- 182 hermetic tests, a 58-case boundary specification, and per-format
   extraction coverage. `npm run verify` is the quality gate.
 - 19/19 audited statistics reproduced (Cohen's kappa 1.00); 6/6 planted defects
   and 0 false positives on a matched clean control.
-- Text-based PDF v1, single-column only. Scanned, encrypted and two-column PDFs
-  are rejected with explicit errors.
+- Text-based PDF v1. Single-column and verified two-column reading order are
+  supported; scanned, encrypted and unverifiable layouts are rejected with
+  explicit errors.
 - Findings are stored per paper version, and revision diffs match on rule and
   normalised evidence rather than shifting character offsets.
 - Agents are schema-restricted to interpretation. Their quality is reported as
@@ -57,7 +58,7 @@ This README describes what exists today, not the target architecture.
 npm install
 npm run audit -- 1706.03762          # fetch an arXiv e-print
 npm run audit -- paper.md            # or audit a local .md / .txt
-npm run audit -- paper.pdf           # text-based, single-column PDF
+npm run audit -- paper.pdf           # text-based PDF (single or verified two-column)
 npm run audit -- paper.md --json     # machine-readable
 npm run audit -- paper.md --db data/proofcritic.db
 npm run audit -- 1706.03762 --citations   # opt-in DOI resolution
@@ -103,7 +104,7 @@ There are three separate measurements. They are reported independently and are
 never folded into one accuracy score.
 
 ```bash
-npm test                 # 177 unit tests, hermetic
+npm test                 # 182 unit tests, hermetic
 npm run eval             # precision + recall tracks
 npm run eval:boundaries  # formal boundary specification (58 cases)
 npm run eval:extraction  # ingestion coverage per format
@@ -161,17 +162,19 @@ npm run eval:extraction
 ```
 
 ```
-format    chars  sect  expected  recovered  paired  span ok  coverage
-markdown  391    2     6         6          6       6        1.00
-latex     362    2     6         6          6       6        1.00
-pdf       378    2     6         6          6       6        1.00
+source          chars  sect  expected  recovered  paired  span ok  coverage
+markdown        391    2     6         6          6       6        1.00
+latex           362    2     6         6          6       6        1.00
+pdf             378    2     6         6          6       6        1.00
+pdf-two-column  378    2     6         6          6       6        1.00
 ```
 
-The same six statistics are written in Markdown, LaTeX and PDF. Coverage counts
-how many survive ingestion **with the p-value still attached**, plus how many
-recovered spans locate exactly. This isolates format loss from detection. The
-fixtures are deliberately simple; the PDF numbers do not generalise to tables,
-two-column layouts or scanned documents, which are rejected or unsupported.
+The same six statistics are written in Markdown, LaTeX, a single-column PDF and
+a verified two-column PDF. Coverage counts how many survive ingestion **with the
+p-value still attached**, plus how many recovered spans locate exactly. This
+isolates format loss from detection. The fixtures are deliberately simple; the
+PDF numbers do not generalise to tables, three-plus-column layouts or scanned
+documents, which are rejected or unsupported.
 
 #### Formal boundary specification
 
@@ -328,15 +331,23 @@ existing check runs unchanged. Span offsets refer to the extracted text.
 npm run audit -- paper.pdf
 ```
 
-Supported: text-based, single-column PDFs. Rejected explicitly:
+Supported: text-based PDFs in a single column, plus two-column body pages whose
+item order can be verified. Rejected explicitly:
 
 | Input | Error | Why |
 | --- | --- | --- |
 | Scanned / image-only | `E_PDF_SCANNED` | No text layer; OCR is out of scope |
-| Two-column body | `E_PDF_LAYOUT` | Reading order cannot be recovered reliably |
+| Two-column, unverifiable order | `E_PDF_LAYOUT` | Text order is not column-major and top-to-bottom |
 | Password-protected | `E_PDF_ENCRYPTED` | Not decrypted |
 | No extractable text | `E_PDF_NO_TEXT` | Nothing to audit |
 | Malformed | `E_PDF_INVALID` | File is not a readable PDF |
+
+A two-column page is not trusted just because it has two columns. The extractor
+finds the geometric gutter, then checks that the producer's text order reads
+left before right and top-to-bottom within each column. Interleaved, right-first
+and bottom-to-top streams are rejected rather than spliced into fake sentences.
+This is a reading-order check, not a layout reconstruction: tables, footnotes
+and running headers are still not recovered.
 
 #### Revision diffs
 
@@ -510,14 +521,17 @@ ingestion stops, and what the numbers do and do not measure.
 - **Markdown sectioning depends on `#` headings.** A `.txt` file with no
   headings runs the checks that do not need sections, but `N_CONSISTENCY` will
   have nothing to compare.
-- **PDF v1 is text-based and single-column only.** Scanned/image-only PDFs
-  (`E_PDF_SCANNED`), two-column body pages (`E_PDF_LAYOUT`), encrypted PDFs
-  (`E_PDF_ENCRYPTED`) and files with no extractable text (`E_PDF_NO_TEXT`) are
-  rejected explicitly. OCR is not attempted.
-- **PDF tables, footnotes, running headers and reading order are not
-  reconstructed.** PDF text is NFKC-normalised and line-end hyphenation is
-  joined only for lowercase continuations. Offsets refer to the extracted text,
-  not to PDF coordinates, and repeated headers can remain in the text.
+- **PDF v1 is text-based.** Single-column PDFs and two-column pages with a
+  verified column-major order are supported. A two-column page is rejected as
+  `E_PDF_LAYOUT` when the stream interleaves columns, starts on the right, or
+  reads bottom-to-top. Scanned/image-only (`E_PDF_SCANNED`), encrypted
+  (`E_PDF_ENCRYPTED`), no-text (`E_PDF_NO_TEXT`) and malformed (`E_PDF_INVALID`)
+  files are rejected explicitly. OCR is not attempted.
+- **PDF tables, footnotes, running headers and three-plus-column layouts are
+  not reconstructed.** The two-column path verifies reading order; it does not
+  rebuild a page. PDF text is NFKC-normalised and line-end hyphenation is joined
+  only for lowercase continuations. Offsets refer to the extracted text, not to
+  PDF coordinates, and repeated headers can remain in the text.
 - **arXiv PDF-only submissions are rejected.** LaTeX source is the preferred
   arXiv path because it carries real structure.
 - **DOI resolution is opt-in and conservative.** It skips titles shorter than
@@ -542,8 +556,9 @@ ingestion stops, and what the numbers do and do not measure.
   published test materials, not sampled from the literature, so they cannot
   estimate prevalence or per-paper recall.
 - **Extraction coverage uses six statistics per format.** It isolates format
-  loss from detection and currently reports 6/6 for Markdown, LaTeX and a simple
-  PDF. It does not generalise to tables, two-column layouts or scanned pages.
+  loss from detection and currently reports 6/6 for Markdown, LaTeX, a
+  single-column PDF and a verified two-column PDF. It does not generalise to
+  tables, three-plus-column layouts or scanned pages.
 - **The 28-paper arXiv smoke test is a false-positive probe.** It produced 0
   findings and 0 errors, but most of those papers report no APA-style statistics,
   so it says little about precision or coverage.
@@ -582,8 +597,9 @@ ingestion stops, and what the numbers do and do not measure.
 3. **Citation integrity, claim level.** DOI identity is built. Next: fetch the
    cited abstract or full text and check whether a claim appears there, with
    `undecidable` when the source is inaccessible.
-4. **PDF v2.** Table and footnote recovery, then two-column reading order. The
-   rejection policy should stay until either is measured.
+4. **PDF v2.** Table and footnote recovery, and layouts beyond the verified
+   two-column case. The rejection policy should stay until the new paths are
+   measured.
 5. **Computed verdict.** Derive a neutral triage summary from severity counts
    and verified status, store it, and show it next to revision diffs.
 

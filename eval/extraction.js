@@ -13,11 +13,12 @@ import { formatTable } from './metrics.js';
 /**
  * Extraction coverage.
  *
- * One fixture is written in Markdown, LaTeX and PDF. This harness measures how
- * many expected statistics survive each ingestion path *with their p-value
- * still attached*, and how many of those recovered spans can be located
- * exactly. It is a format measurement, not a detection score: a statistic that
- * never reaches the scanner must not be counted against recall.
+ * One fixture is written in Markdown, LaTeX, a single-column PDF and a verified
+ * two-column PDF. This harness measures how many expected statistics survive
+ * each ingestion path *with their p-value still attached*, and how many of
+ * those recovered spans can be located exactly. It is a format measurement, not
+ * a detection score: a statistic that never reaches the scanner must not be
+ * counted against recall.
  */
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -128,7 +129,7 @@ async function main() {
   console.log(formatTable(
     results.map(r => ({ ...r, coverage: r.coverage.toFixed(2) })),
     [
-      { key: 'format', header: 'format' },
+      { key: 'id', header: 'source' },
       { key: 'characters', header: 'chars' },
       { key: 'sections', header: 'sect' },
       { key: 'expected', header: 'expected' },
@@ -142,7 +143,7 @@ async function main() {
 
   for (const result of results) {
     const status = result.coverage >= result.minCoverage ? 'ok' : 'FAIL';
-    console.log(`  ${status.padEnd(4)}  ${result.format.padEnd(9)} ${result.paired}/${result.expected}` +
+    console.log(`  ${status.padEnd(4)}  ${result.id.padEnd(15)} ${result.paired}/${result.expected}` +
       `  coverage=${result.coverage.toFixed(2)}  spans=${result.locatable}`);
     if (result.missing.length) console.log(`        missing: ${result.missing.join(', ')}`);
   }
